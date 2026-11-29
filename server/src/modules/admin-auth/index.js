@@ -13,6 +13,7 @@ import { env } from '../../config/env.js';
 import { asyncH, ApiError } from '../../middleware/errors.js';
 import { admin, userClient } from '../../lib/supabase.js';
 import { logAuditEvent } from '../../lib/auditLogger.js';
+import { awaitWrite } from '../../lib/supabaseWrite.js';
 import { checkBruteForceLockout, recordFailedAttempt, recordSuccessfulAttempt } from '../../middleware/bruteForceGuard.js';
 import { hashPassword, verifyPassword } from '../../lib/passwords.js';
 import { normalizeEmployeeRole, normalizeEmployeeDepartment } from '../../middleware/auth.js';
@@ -90,10 +91,9 @@ export const handleAdminLogin = asyncH(async (req, res) => {
     if (empMatch) {
       // Re-hash legacy plaintext passwords to scrypt on login
       if (!empMatch.password.startsWith('scrypt:')) {
-        await admin.from('employee_accounts')
+        await awaitWrite('[Login] Staff password upgrade', admin.from('employee_accounts')
           .update({ password: hashPassword(rawPass) })
-          .eq('id', empMatch.id)
-          .catch(() => {});
+          .eq('id', empMatch.id));
       }
 
       employeeRecord = empMatch;

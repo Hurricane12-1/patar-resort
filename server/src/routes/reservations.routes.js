@@ -991,10 +991,11 @@ r.delete('/reservations/:id', authenticate, requireAdmin, asyncH(async (req, res
     await sysClient.from('room_locks').delete().eq('reservation_id', resId);
   } catch {}
 
-  const { error } = await sysClient.from('reservations').delete().eq('id', resId).catch(() => ({ error: null }));
+  const { error } = await sysClient.from('reservations').delete().eq('id', resId);
   if (error) {
     // If foreign keys restrict deletion, soft delete to cancelled status
-    const { error: updErr } = await sysClient.from('reservations').update({ status: 'cancelled' }).eq('id', resId).catch(() => ({ error: null }));
+    const { error: updErr } = await sysClient.from('reservations').update({ status: 'cancelled' }).eq('id', resId);
+    if (updErr) throw new ApiError(500, 'This booking could not be deleted or cancelled. Try again.');
   }
 
   await redis.clear();

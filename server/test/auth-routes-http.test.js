@@ -203,6 +203,54 @@ describe('POST /auth/google', () => {
   });
 });
 
+describe('sign-up records that need cleaning up', () => {
+  test('POST /auth/signup/expire-unconfirmed removes a stale unconfirmed account without a server error', async () => {
+    fake.users = [{ id: 'stale-1', email: 'stale@example.com', email_confirmed_at: null, user_metadata: {} }];
+    const res = await post('/auth/signup/expire-unconfirmed', { email: 'stale@example.com' });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.removed, true);
+    assert.ok(fake.writes.includes('profiles.delete'));
+  });
+
+  test('POST /auth/signup/confirm-2fa says the minute has passed and removes the account', async () => {
+    const email = 'late@example.com';
+    await redis.set(`signup_2fa:${email}`, {
+      code: '246810',
+      email,
+      password: 'LongEnough1',
+      userId: 'late-1',
+      profile: { full_name: 'Late Guest' },
+      attempts: 0,
+      createdAt: Date.now() - 120000,
+      expiresAt: Date.now() - 60000,
+      confirmed: false,
+    }, 60);
+    const res = await post('/auth/signup/confirm-2fa', { email, code: '246810' });
+    assert.equal(res.status, 400);
+    assert.match(res.body.message, /expired/);
+    assert.ok(fake.writes.includes('profiles.delete'));
+  });
+
+  test('POST /auth/signup/confirm-2fa removes the account after the fifth wrong code', async () => {
+    const email = 'guessing@example.com';
+    await redis.set(`signup_2fa:${email}`, {
+      code: '246810',
+      email,
+      password: 'LongEnough1',
+      userId: 'guess-1',
+      profile: { full_name: 'Guess Guest' },
+      attempts: 4,
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 60000,
+      confirmed: false,
+    }, 60);
+    const res = await post('/auth/signup/confirm-2fa', { email, code: '000000' });
+    assert.equal(res.status, 429);
+    assert.match(res.body.message, /Too many/);
+    assert.ok(fake.writes.includes('profiles.delete'));
+  });
+});
+
 describe('POST /auth/forgot-password', () => {
   test('answers an unknown address exactly like a known one and sends nothing', async () => {
     const first = await post('/auth/forgot-password', { email: 'nobody-one@example.com' });

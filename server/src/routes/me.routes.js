@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { asyncH, ApiError } from '../middleware/errors.js';
 import { authenticate, requireAdmin, normalizeEmployeeRole, normalizeEmployeeDepartment } from '../middleware/auth.js';
+import { awaitWrite } from '../lib/supabaseWrite.js';
 
 function mapProfileRole(rawRole) {
   const r = normalizeEmployeeRole(rawRole);
@@ -52,12 +53,12 @@ r.get('/me', authenticate, asyncH(async (req, res) => {
           role: req.user.role || 'customer',
           avatar_url: req.user.avatar_url || '',
         };
-        await client.from('profiles').upsert(newProf, { onConflict: 'id' }).catch(() => {});
-        await client.from('customers').upsert({
+        await awaitWrite('[Profile backfill] profiles', client.from('profiles').upsert(newProf, { onConflict: 'id' }));
+        await awaitWrite('[Profile backfill] customers', client.from('customers').upsert({
           id: lookupId,
           email: req.user.email,
           full_name: newProf.full_name,
-        }, { onConflict: 'id' }).catch(() => {});
+        }, { onConflict: 'id' }));
       } catch {}
     }
   } catch {}
@@ -142,10 +143,8 @@ r.patch('/me/password', authenticate,
         updated = true;
       }
 
-      // Synchronize password to profiles table (trigger trg_profile_password_encryption will auto-encrypt it)
       const sysAdmin = await getSystemAdminClient().catch(() => null);
       const client = sysAdmin || admin;
-      await client.from('profiles').update({ password }).eq('id', req.user.id).catch(() => {});
 
       // Synchronize password to employee_accounts table if user is linked to staff / management
       const userEmail = req.user.email;
@@ -153,10 +152,9 @@ r.patch('/me/password', authenticate,
         const empFilter = [];
         if (req.user.id) empFilter.push(`auth_user_id.eq.${req.user.id}`);
         if (userEmail) empFilter.push(`email.eq.${userEmail}`);
-        await client.from('employee_accounts')
+        await awaitWrite('[Password sync] employee accounts', client.from('employee_accounts')
           .update({ password: hashPassword(password), updated_at: new Date().toISOString() })
-          .or(empFilter.join(','))
-          .catch(() => {});
+          .or(empFilter.join(',')));
       }
 
       pingSMS({ profileId: req.user.id, toPhone: req.user.phone, body: 'Rock View Beach Resort: Your account password was updated successfully.' }).catch(() => {});
@@ -309,8 +307,8 @@ r.get('/admin/customers', authenticate, requireAdmin, asyncH(async (req, res) =>
   try {
     const fallbackClient = admin || client;
     const [staffRes, custRes] = await Promise.all([
-      fallbackClient.from('users').select('*').order('created_at', { ascending: false }).limit(60).catch(() => ({ data: [] })),
-      fallbackClient.from('customers').select('*').order('created_at', { ascending: false }).limit(60).catch(() => ({ data: [] })),
+      fallbackClient.from('users').select('*').order('created_at', { ascending: false }).limit(60),
+      fallbackClient.from('customers').select('*').order('created_at', { ascending: false }).limit(60),
     ]);
 
     const combined = [

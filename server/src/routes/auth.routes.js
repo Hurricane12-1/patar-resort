@@ -11,6 +11,7 @@ import { notifyStaff } from '../lib/notify.js';
 import { sendRecoveryOTP, sendPasswordResetSuccess, sendSignup2FAOTP, sendWelcomeClientEmail, sendSignupExpiredEmail } from '../lib/mailer.js';
 import { logAuditEvent } from '../lib/auditLogger.js';
 import { devOtpPreview } from '../lib/otpPreview.js';
+import { awaitWrite } from '../lib/supabaseWrite.js';
 import { checkBruteForceLockout, recordFailedAttempt, recordSuccessfulAttempt } from '../middleware/bruteForceGuard.js';
 import { hashPassword, verifyPassword } from '../lib/passwords.js';
 import { saveCustomer, findCustomerByEmail } from '../lib/customerStore.js';
@@ -433,7 +434,7 @@ r.post('/auth/signup/initiate',
           // If the account was previously unconfirmed and expired, clean up the stale unconfirmed account
           if (!existing.email_confirmed_at && (!existing.user_metadata || !existing.user_metadata.confirmed)) {
             await admin.auth.admin.deleteUser(existing.id).catch(() => {});
-            await admin.from('profiles').delete().eq('id', existing.id).catch(() => {});
+            await awaitWrite('[Sign-up] Stale profile cleanup', admin.from('profiles').delete().eq('id', existing.id));
           } else {
             throw new ApiError(409, 'An account with this email address already exists. Please sign in or use Account Recovery.');
           }
@@ -480,7 +481,7 @@ r.post('/auth/signup/initiate',
 
     // 2. Pre-create resort guest profile so account exists inside the database
     if (userId && !userId.startsWith('pending_')) {
-      await admin.from('profiles').upsert({
+      await awaitWrite('[Database Warning] Profile pre-creation notice', admin.from('profiles').upsert({
         id: userId,
         email: cleanEmail,
         username: cleanUsername,
@@ -493,7 +494,7 @@ r.post('/auth/signup/initiate',
         city: city || '',
         emergency_contact: normEmergency,
         role: 'customer',
-      }).catch((err) => console.warn('[Database Warning] Profile pre-creation notice:', err.message));
+      }));
     }
 
     // Generate secure 6-digit 2FA confirmation code
@@ -536,7 +537,7 @@ r.post('/auth/signup/initiate',
           console.log(`[1-Minute Auto-Removal] Account ${cleanEmail} was not confirmed in 1 minute. Removing...`);
           if (pending.userId && !pending.userId.startsWith('pending_')) {
             await admin.auth.admin.deleteUser(pending.userId).catch(() => {});
-            await admin.from('profiles').delete().eq('id', pending.userId).catch(() => {});
+            await awaitWrite('[1-Minute Auto-Removal] Profile cleanup', admin.from('profiles').delete().eq('id', pending.userId));
           }
           await redis.del(cacheKey);
           await sendSignupExpiredEmail({
@@ -599,7 +600,7 @@ r.post('/auth/signup/confirm-2fa',
     if (!record || (record.expiresAt && Date.now() > record.expiresAt)) {
       if (record?.userId && !record.userId.startsWith('pending_')) {
         await admin.auth.admin.deleteUser(record.userId).catch(() => {});
-        await admin.from('profiles').delete().eq('id', record.userId).catch(() => {});
+        await awaitWrite('[Sign-up] Expired profile cleanup', admin.from('profiles').delete().eq('id', record.userId));
       }
       await redis.del(cacheKey);
       sendSignupExpiredEmail({
@@ -615,7 +616,7 @@ r.post('/auth/signup/confirm-2fa',
       if (record.attempts >= 5) {
         if (record.userId && !record.userId.startsWith('pending_')) {
           await admin.auth.admin.deleteUser(record.userId).catch(() => {});
-          await admin.from('profiles').delete().eq('id', record.userId).catch(() => {});
+          await awaitWrite('[Sign-up] Rejected profile cleanup', admin.from('profiles').delete().eq('id', record.userId));
         }
         await redis.del(cacheKey);
         sendSignupExpiredEmail({
@@ -865,7 +866,7 @@ r.post('/auth/signup/expire-unconfirmed',
     // Auto-remove unconfirmed account from Supabase Auth and database profiles
     if (userId && !userId.startsWith('pending_')) {
       await admin.auth.admin.deleteUser(userId).catch(() => {});
-      await admin.from('profiles').delete().eq('id', userId).catch(() => {});
+      await awaitWrite('[Expire unconfirmed] Profile cleanup', admin.from('profiles').delete().eq('id', userId));
     }
 
     await redis.del(cacheKey);
@@ -1083,19 +1084,19 @@ const handleUserDataDeletion = asyncH(async (req, res) => {
     });
 
     if (matchedUser?.id) {
-      await admin.from('user_confirmations').delete().eq('user_id', matchedUser.id).catch(() => {});
-      await admin.from('chat_messages').delete().eq('profile_id', matchedUser.id).catch(() => {});
-      await admin.from('notifications').delete().eq('profile_id', matchedUser.id).catch(() => {});
-      await admin.from('reservations').update({ guest_id: null }).eq('guest_id', matchedUser.id).catch(() => {});
-      await admin.from('resort_orders').update({ guest_id: null }).eq('guest_id', matchedUser.id).catch(() => {});
-      await admin.from('reviews').update({ guest_id: null }).eq('guest_id', matchedUser.id).catch(() => {});
-      await admin.from('customers').delete().eq('id', matchedUser.id).catch(() => {});
-      await admin.from('users').delete().eq('id', matchedUser.id).catch(() => {});
-      await admin.from('profiles').delete().eq('id', matchedUser.id).catch(() => {});
-      await admin.auth.admin.deleteUser(matchedUser.id).catch(() => {});
+      await awaitWrite('[Data Deletion Callback] user confirmations', admin.from('user_confirmations').delete().eq('user_id', matchedUser.id));
+      await awaitWrite('[Data Deletion Callback] chat messages', admin.from('chat_messages').delete().eq('profile_id', matchedUser.id));
+      await awaitWrite('[Data Deletion Callback] notifications', admin.from('notifications').delete().eq('profile_id', matchedUser.id));
+      await awaitWrite('[Data Deletion Callback] reservations', admin.from('reservations').update({ guest_id: null }).eq('guest_id', matchedUser.id));
+      await awaitWrite('[Data Deletion Callback] resort orders', admin.from('resort_orders').update({ guest_id: null }).eq('guest_id', matchedUser.id));
+      await awaitWrite('[Data Deletion Callback] reviews', admin.from('reviews').update({ guest_id: null }).eq('guest_id', matchedUser.id));
+      await awaitWrite('[Data Deletion Callback] customers', admin.from('customers').delete().eq('id', matchedUser.id));
+      await awaitWrite('[Data Deletion Callback] users', admin.from('users').delete().eq('id', matchedUser.id));
+      await awaitWrite('[Data Deletion Callback] profiles', admin.from('profiles').delete().eq('id', matchedUser.id));
+      await admin.auth.admin.deleteUser(matchedUser.id).catch((err) => console.warn('[Data Deletion Callback] account removal:', err.message));
     } else if (rawEmail) {
-      await admin.from('customers').delete().eq('email', rawEmail).catch(() => {});
-      await admin.from('profiles').delete().eq('email', rawEmail).catch(() => {});
+      await awaitWrite('[Data Deletion Callback] customers by email', admin.from('customers').delete().eq('email', rawEmail));
+      await awaitWrite('[Data Deletion Callback] profiles by email', admin.from('profiles').delete().eq('email', rawEmail));
     }
   } catch (err) {
     console.warn('[Data Deletion Callback] Cleanup notice:', err.message);
