@@ -693,7 +693,17 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
                     className={`rl-checkbox ${signupErrors.termsAgreed ? 'rl-checkbox--error' : ''}`}
                   />
                   <span style={{ color: signupErrors.termsAgreed ? '#fca5a5' : undefined }}>
-                    I agree to the Resort Terms of Stay and Privacy Policy.
+                    I agree to the{' '}
+                    <a href="/terms" target="_blank" rel="noopener noreferrer" className="rl-terms-link">
+                      Resort Terms of Stay
+                      <span className="rl-visually-hidden"> (opens in a new tab)</span>
+                    </a>{' '}
+                    and{' '}
+                    <a href="/privacy" target="_blank" rel="noopener noreferrer" className="rl-terms-link">
+                      Privacy Policy
+                      <span className="rl-visually-hidden"> (opens in a new tab)</span>
+                    </a>
+                    .
                   </span>
                 </label>
                 {signupErrors.termsAgreed && (
