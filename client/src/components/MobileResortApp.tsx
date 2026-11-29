@@ -1619,6 +1619,10 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
       setReserveError('Please complete your name and email so we can issue your voucher.');
       return;
     }
+    if (bookingAllowance?.banned) {
+      setReserveError('Online booking is not available on this account. Please contact the front desk.');
+      return;
+    }
     if (bookingAllowance && bookingAllowance.bookingsLeft <= 0) {
       setReserveError(`You have used your bookings this month. You can book again on ${bookingAllowance.resetsOn}.`);
       return;
@@ -3772,7 +3776,11 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
                   </div>
                 )}
 
-                {bookingAllowance && (
+                {bookingAllowance?.banned ? (
+                  <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-900">
+                    Online booking is not available on this account. Please contact the front desk.
+                  </p>
+                ) : bookingAllowance && (
                   <p className="text-xs leading-relaxed text-[#6A6A6A]">
                     {bookingAllowance.bookingsLeft > 0
                       ? `You can reserve up to ${bookingAllowance.maxRooms} ${bookingAllowance.maxRooms === 1 ? 'room' : 'rooms'} on this booking. Bookings left this month: ${bookingAllowance.bookingsLeft}.`
@@ -3783,7 +3791,7 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
 
                 <button
                   type="submit"
-                  disabled={reserveSubmitting}
+                  disabled={reserveSubmitting || bookingAllowance?.banned === true}
                   className="btn-airbnb-reserve w-full h-12 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
                 >
                   <span>Review reservation</span>

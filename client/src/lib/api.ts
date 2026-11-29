@@ -486,6 +486,15 @@ export interface BookingAllowance {
   bookingsLeft: number;
   maxRooms: number;
   resetsOn: string;
+  banned?: boolean;
+}
+
+export interface BookingBanStatus {
+  user_id: string;
+  strikes: number;
+  banned: boolean;
+  banned_at: string | null;
+  ban_reason: string | null;
 }
 
 export interface DownpaymentHold {
@@ -1083,6 +1092,12 @@ export const api = {
     req<DownpaymentHold>('/payment-holds', { method: 'POST', body: { reservation_ids: reservationIds }, slowWrite: true }),
   getDownpaymentHold: (holdId: string) => req<DownpaymentHold>(`/payment-holds/${holdId}`, { timeoutMs: 10000 }),
   getBookingAllowance: () => req<BookingAllowance>('/booking-allowance'),
+  getBookingBans: () => req<BookingBanStatus[]>('/admin/booking-bans'),
+  addBookingStrike: (userId: string, reason: string) =>
+    req(`/admin/booking-bans/${userId}/strike`, { method: 'POST', body: { reason } }),
+  banBooking: (userId: string, reason: string) =>
+    req(`/admin/booking-bans/${userId}/ban`, { method: 'POST', body: { reason } }),
+  liftBookingBan: (userId: string) => req(`/admin/booking-bans/${userId}/lift`, { method: 'POST' }),
   cancelReservation: async (id: string) => {
     try {
       return await req(`/reservations/${id}/cancel`, { method: 'PATCH', slowWrite: true });

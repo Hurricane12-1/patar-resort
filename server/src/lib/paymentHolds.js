@@ -9,6 +9,7 @@ import { notifyStaff } from './notify.js';
 import { pingSMS } from './sms.js';
 import { redis } from './redis.js';
 import { checkPaymentAgainstHold } from './paymentSecurity.js';
+import { recordUnpaidStrike, assertNotBanned, isBanned } from './bookingBans.js';
 
 export const DOWNPAYMENT_WINDOW_MS = 15 * 60 * 1000;
 export const PAYMENT_REQUEST_LIMIT = 3;
@@ -93,6 +94,7 @@ export async function getBookingAllowance(user) {
   const used = count ?? 0;
   return {
     bookingsThisMonth: used,
+    banned: await isBanned(user.id),
     ...tierForBookingCount(used),
     resetsOn: new Date(nextStartMs).toLocaleDateString('en-US', {
       month: 'long',
@@ -157,7 +159,8 @@ async function loadReservations(client, ids) {
 
 // Releases the rooms first, then marks the hold expired. Crediting checks the window again
 // at the moment it writes, so a hold that has expired can never be credited afterwards.
-async function releaseHold(client, hold) {
+// strike: true when the guest let the payment window run out. Only that case counts toward a ban.
+async function releaseHold(client, hold, { strike = false } = {}) {
   const { error: releaseError } = await client
     .from('reservations')
     .update({ status: 'cancelled', updated_at: new Date().toISOString() })
@@ -165,12 +168,17 @@ async function releaseHold(client, hold) {
     .eq('status', 'pending');
   if (releaseError) throw new Error(releaseError.message);
 
-  const { error } = await client
+  const { data: expired, error } = await client
     .from('payment_holds')
     .update({ status: 'expired' })
     .eq('id', hold.id)
-    .eq('status', 'awaiting');
+    .eq('status', 'awaiting')
+    .select('id');
   if (error) throw new Error(error.message);
+
+  if (strike && expired?.length && hold.requested_by) {
+    await recordUnpaidStrike({ userId: hold.requested_by, reference: hold.reference });
+  }
 }
 
 async function creditHold(client, hold, provider = SIMULATED_PROVIDER) {
@@ -262,13 +270,13 @@ async function expireOverdueHolds() {
   const client = await getSystemAdminClient();
   const { data: overdue, error } = await client
     .from('payment_holds')
-    .select('id, reservation_ids')
+    .select('id, reservation_ids, requested_by, reference')
     .eq('status', 'awaiting')
     .lt('expires_at', new Date().toISOString());
   if (error) throw new Error(error.message);
 
   for (const hold of overdue ?? []) {
-    await releaseHold(client, hold);
+    await releaseHold(client, hold, { strike: true });
   }
   if (overdue?.length) await redis.clear();
   return overdue?.length ?? 0;
@@ -350,6 +358,8 @@ export async function createDownpaymentHold({ user, reservationIds, req }) {
   }
 
   await enforcePaymentRequestLimit(client, user);
+
+  await assertNotBanned(user.id);
 
   const allowance = await checkMonthlyBookingLimit(user);
   if (ids.length > allowance.maxRooms) {
@@ -441,7 +451,7 @@ export async function getDownpaymentHoldForGuest({ user, holdId }) {
 
   const windowClosed = new Date(hold.expires_at).getTime() <= Date.now();
   if (windowClosed) {
-    await releaseHold(client, hold);
+    await releaseHold(client, hold, { strike: true });
     await redis.clear();
   }
 

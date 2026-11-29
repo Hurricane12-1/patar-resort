@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { money } from '../../lib/format';
 import { EMPLOYEE_ROLE_PRESETS, formatDepartmentBadge, isInternalEmployee, normalizeDepartment, normalizeRole } from '../../lib/rbac';
 import { ResortSpinner, SkeletonTable } from '../../components/LoadingAnimations';
+import { toast } from '../../components/Toasts';
+import { api, type BookingBanStatus } from '../../lib/api';
 
 export interface AccountDirectoryViewProps {
   users: any[];
@@ -76,6 +78,53 @@ export const AccountDirectoryView: React.FC<AccountDirectoryViewProps> = ({
   }, [roleFilter]);
 
   const [openActionMenu, setOpenActionMenu] = useState<{ id: string; rect: DOMRect; user: any } | null>(null);
+
+  // Booking strikes and bans are shown only to administrators, on the customers tab.
+  const [bookingBans, setBookingBans] = useState<Record<string, BookingBanStatus>>({});
+  const bookingMenuItem: React.CSSProperties = {
+    display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '8px 12px', borderRadius: 8,
+    border: 'none', background: 'transparent', color: themeText, fontSize: '.82rem', fontWeight: 600,
+    cursor: 'pointer', textAlign: 'left', transition: 'background 0.15s ease',
+  };
+  const loadBookingBans = async () => {
+    try {
+      const rows = await api.getBookingBans();
+      setBookingBans(Object.fromEntries(rows.map((row) => [row.user_id, row])));
+    } catch (err: any) {
+      toast(err?.message || 'Could not load the booking strikes.', true);
+    }
+  };
+  useEffect(() => {
+    if (accountsSubTab === 'customers') loadBookingBans();
+  }, [accountsSubTab]);
+
+  const runBookingAction = async (target: any, action: 'strike' | 'ban' | 'lift') => {
+    const name = target.full_name || target.email || 'this guest';
+    try {
+      if (action === 'lift') {
+        if (!window.confirm(`Lift the online booking ban for ${name}? Their strike count starts again from zero.`)) return;
+        await api.liftBookingBan(target.id);
+        toast('Booking ban lifted.');
+      } else {
+        const reason = window.prompt(
+          action === 'ban' ? `Reason for banning ${name} from online booking:` : `Reason for the strike on ${name}:`,
+          '',
+        );
+        if (!reason || !reason.trim()) return;
+        if (action === 'ban') {
+          if (!window.confirm(`Ban ${name} from online booking? They can still sign in and file tickets.`)) return;
+          await api.banBooking(target.id, reason.trim());
+          toast('Guest banned from online booking.');
+        } else {
+          await api.addBookingStrike(target.id, reason.trim());
+          toast('Strike added.');
+        }
+      }
+      await loadBookingBans();
+    } catch (err: any) {
+      toast(err?.message || 'Could not update this account.', true);
+    }
+  };
 
   useEffect(() => {
     if (!openActionMenu) return;
@@ -426,6 +475,7 @@ export const AccountDirectoryView: React.FC<AccountDirectoryViewProps> = ({
                     <tr style={{ background: isLightMode ? '#F8FAFC' : 'rgba(30,41,59,0.8)', borderBottom: `1px solid ${isLightMode ? '#E2E8F0' : themeBorder}` }}>
                       <th style={{ textAlign: 'left', padding: '11px 16px', fontSize: '.72rem', fontWeight: 700, color: isLightMode ? '#475569' : themeMuted, textTransform: 'uppercase', letterSpacing: '.06em' }}>Full Name</th>
                       <th style={{ textAlign: 'left', padding: '11px 16px', fontSize: '.72rem', fontWeight: 700, color: isLightMode ? '#475569' : themeMuted, textTransform: 'uppercase', letterSpacing: '.06em' }}>Phone</th>
+                      <th style={{ textAlign: 'left', padding: '11px 16px', fontSize: '.72rem', fontWeight: 700, color: isLightMode ? '#475569' : themeMuted, textTransform: 'uppercase', letterSpacing: '.06em' }}>Booking strikes</th>
                       <th style={{ textAlign: 'right', padding: '11px 16px', fontSize: '.72rem', fontWeight: 700, color: isLightMode ? '#475569' : themeMuted, textTransform: 'uppercase', letterSpacing: '.06em' }}>Action</th>
                     </tr>
                   </thead>
@@ -456,6 +506,12 @@ export const AccountDirectoryView: React.FC<AccountDirectoryViewProps> = ({
                           </div>
                         </td>
                         <td style={{ padding: '12px 16px', fontSize: '.78rem', color: themeText, fontFamily: 'var(--font-sans)', fontVariantNumeric: 'tabular-nums' }}>{u.phone || 'N/A'}</td>
+                        <td style={{ padding: '12px 16px', fontSize: '.78rem', color: themeText, whiteSpace: 'nowrap' }}>
+                          {bookingBans[u.id]?.banned && (
+                            <span style={{ display: 'inline-block', marginRight: 8, padding: '2px 8px', borderRadius: 999, background: 'rgba(225,29,72,0.12)', color: '#BE123C', fontSize: '.7rem', fontWeight: 700 }}>Banned</span>
+                          )}
+                          <span>{bookingBans[u.id]?.strikes ?? 0} of 3</span>
+                        </td>
                         <td style={{ padding: '12px 16px', textAlign: 'right' }}>
                           <button
                             type="button"
@@ -505,7 +561,7 @@ export const AccountDirectoryView: React.FC<AccountDirectoryViewProps> = ({
       {/* ═══ CONSOLIDATED ACTION DROPDOWN POPOVER (PORTAL TO DOCUMENT.BODY) ═══ */}
       {openActionMenu && typeof document !== 'undefined' && createPortal(
         (() => {
-          const estimatedHeight = 195;
+          const estimatedHeight = !isInternalEmployee(openActionMenu.user) ? 275 : 195;
           const spaceBelow = window.innerHeight - openActionMenu.rect.bottom;
           const isNearBottom = spaceBelow < estimatedHeight + 12;
 
@@ -600,6 +656,57 @@ export const AccountDirectoryView: React.FC<AccountDirectoryViewProps> = ({
                   <i className="fas fa-pen-to-square" style={{ color: '#0EA5E9', width: 16 }} />
                   <span>Edit Profile</span>
                 </button>
+
+                {/* Booking strikes: guests only */}
+                {!isInternalEmployee(openActionMenu.user) && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = openActionMenu.user;
+                        setOpenActionMenu(null);
+                        runBookingAction(target, 'strike');
+                      }}
+                      style={bookingMenuItem}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = isLightMode ? '#F1F5F9' : 'rgba(255,255,255,0.08)')}
+                      onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                    >
+                      <i className="fas fa-triangle-exclamation" style={{ color: '#D97706', width: 16 }} />
+                      <span>Add booking strike</span>
+                    </button>
+                    {bookingBans[openActionMenu.user.id]?.banned ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = openActionMenu.user;
+                          setOpenActionMenu(null);
+                          runBookingAction(target, 'lift');
+                        }}
+                        style={bookingMenuItem}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = isLightMode ? '#F1F5F9' : 'rgba(255,255,255,0.08)')}
+                      onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                      >
+                        <i className="fas fa-lock-open" style={{ color: '#059669', width: 16 }} />
+                        <span>Lift booking ban</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = openActionMenu.user;
+                          setOpenActionMenu(null);
+                          runBookingAction(target, 'ban');
+                        }}
+                        style={bookingMenuItem}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = isLightMode ? '#F1F5F9' : 'rgba(255,255,255,0.08)')}
+                      onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                      >
+                        <i className="fas fa-ban" style={{ color: '#E11D48', width: 16 }} />
+                        <span>Ban from online booking</span>
+                      </button>
+                    )}
+                  </>
+                )}
 
                 {/* 2. Reset Password */}
                 <button
