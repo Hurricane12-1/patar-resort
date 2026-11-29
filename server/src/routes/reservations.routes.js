@@ -401,7 +401,8 @@ r.post('/reservations', authenticate, bookingLimiter, validate(createSchema), as
 
   const bookingCode = req.body?.booking_code || req.body?.reference || `RV-${(check_in || getManilaTodayISO()).slice(0, 4)}-${Math.floor(100000 + Math.random() * 900000)}`;
 
-  const client = req.sb || sysClient;
+  // Written with the server client so every booking passes the checks above, whoever is signed in.
+  const client = sysClient;
   const insertPayload = {
     booking_code: bookingCode,
     room_id: targetRoomId,

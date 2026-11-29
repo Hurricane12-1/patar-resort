@@ -856,7 +856,7 @@ export const api = {
       const sb = await ensureSupabaseSession();
       const [{ data: rooms }, { data: bookings }] = await Promise.all([
         sb.from('rooms').select('*').eq('is_active', true).gte('capacity', Number(guests) || 1).order('rate_php', { ascending: true }),
-        sb.from('reservations').select('room_id, check_in, check_out, status').in('status', ['pending', 'confirmed', 'checked_in']),
+        sb.from('room_availability').select('room_id, check_in, check_out, status'),
       ]);
       const nights = Math.max(1, Math.round((new Date(check_out).getTime() - new Date(check_in).getTime()) / 86400000));
       return (rooms || []).map((r: any) => {

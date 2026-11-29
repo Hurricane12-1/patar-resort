@@ -1,0 +1,94 @@
+-- ============================================================
+-- RESERVATIONS: ROW ACCESS FIX (run in the Supabase SQL editor)
+-- Select all of this file, paste it, then press Run. Safe to run again.
+-- Run it after the new server is live on Render (it redeploys from main),
+-- and after DOWNPAYMENT-HOLD-SETUP.txt and PAYMENT-API-SETUP.txt.
+-- It runs as one transaction: if a step fails, nothing changes.
+--
+-- What it does
+--   Removes every policy on public.reservations, whatever it is named.
+--   Signed-in guests read their own bookings. Staff read and change all bookings.
+--   Only staff change a booking directly. Guests cancel through the server.
+--   Nobody deletes a booking directly. Only the server can.
+--   Visitors who are not signed in read public.room_availability only:
+--   room, dates and status, no guest details.
+--
+-- The server writes with its own key, so bookings made on the website still work.
+-- ============================================================
+
+begin;
+
+-- Staff check used by the policies below. It runs with the owner's rights so it can read profiles.
+create or replace function public.is_booking_staff()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.profiles p
+    where p.id = auth.uid()
+      and p.role::text in (
+        'administrator', 'admin', 'staff', 'receptionist', 'frontdesk', 'front_desk',
+        'accounting', 'housekeeping', 'kitchen', 'tours'
+      )
+  );
+$$;
+
+revoke all on function public.is_booking_staff() from public;
+grant execute on function public.is_booking_staff() to anon, authenticated;
+
+-- Drop every policy on reservations, including older ones whose names are not listed here.
+do $$
+declare
+  p record;
+begin
+  for p in
+    select policyname
+    from pg_policies
+    where schemaname = 'public' and tablename = 'reservations'
+  loop
+    execute format('drop policy if exists %I on public.reservations', p.policyname);
+  end loop;
+end
+$$;
+
+alter table public.reservations enable row level security;
+
+create policy reservations_select_own_or_staff on public.reservations
+  for select to authenticated
+  using (
+    guest_id = auth.uid()
+    or lower(email) = lower(auth.jwt() ->> 'email')
+    or public.is_booking_staff()
+  );
+
+create policy reservations_insert_staff on public.reservations
+  for insert to authenticated
+  with check (public.is_booking_staff());
+
+create policy reservations_update_staff on public.reservations
+  for update to authenticated
+  using (public.is_booking_staff())
+  with check (public.is_booking_staff());
+
+-- No delete policy on purpose: only the server (service role) can delete a booking.
+
+-- Public availability: room, dates and status only. The view runs with its owner's rights,
+-- so it can read the table while the table itself stays closed to visitors.
+drop view if exists public.room_availability;
+create view public.room_availability
+  with (security_invoker = false) as
+  select room_id, check_in, check_out, status
+  from public.reservations
+  where status in ('pending', 'confirmed', 'checked_in');
+grant select on public.room_availability to anon, authenticated;
+
+commit;
+
+notify pgrst, 'reload schema';
+
+-- Optional check after running. It should list only the three policies above:
+-- select policyname, cmd, roles from pg_policies where schemaname = 'public' and tablename = 'reservations';
