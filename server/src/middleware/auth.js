@@ -100,6 +100,10 @@ export async function authenticate(req, _res, next) {
       throw new ApiError(401, 'Invalid or expired session');
     }
 
+    if (userMetadata.confirmed === false) {
+      throw new ApiError(401, 'This account is not confirmed yet. Create the account again to get a new 6-digit code.');
+    }
+
     // Fetch user profile from database using user's authenticated token (or system admin client)
     let profile = null;
     try {

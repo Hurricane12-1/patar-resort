@@ -1,9 +1,12 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.tsx';
 import { api } from '../lib/api.ts';
 import { toast } from './Toasts.tsx';
 import '../styles/resident-login.css';
+
+const TIME_EXPIRED_NOTICE = 'The 1-minute window closed before the code was entered, so the account was not created. Fill in the form again to get a new code.';
+const TOO_MANY_WRONG_CODES_NOTICE = 'Too many wrong codes, so the account was not created. Fill in the form again to get a new code.';
 
 interface ResidentLoginProps {
   returnTo?: string;
@@ -11,10 +14,10 @@ interface ResidentLoginProps {
 
 export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps) {
   const navigate = useNavigate();
-  const { customerSignIn, signInWithGoogle, signInWithFacebook, signUp, sendGmailOtp, verifyGmailOtp } = useAuth();
+  const { customerSignIn, signInWithGoogle, signInWithFacebook, sendGmailOtp, verifyGmailOtp } = useAuth();
 
-  // Mode: 'login' | 'signup' | 'forgot-request' | 'forgot-verify' | 'gmail-otp'
-  const [mode, setMode] = useState<'login' | 'signup' | 'forgot-request' | 'forgot-verify' | 'gmail-otp'>('login');
+  // Mode: 'login' | 'signup' | 'signup-code' | 'forgot-request' | 'forgot-verify' | 'gmail-otp'
+  const [mode, setMode] = useState<'login' | 'signup' | 'signup-code' | 'forgot-request' | 'forgot-verify' | 'gmail-otp'>('login');
 
   // Manual Login Form State
   const [email, setEmail] = useState('');
@@ -31,6 +34,10 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
   const [showSignupPassword, setShowSignupPassword] = useState(false);
   const [termsAgreed, setTermsAgreed] = useState(false);
   const [signupLoading, setSignupLoading] = useState(false);
+  const [signupCode, setSignupCode] = useState('');
+  const [signupCodeNotice, setSignupCodeNotice] = useState('');
+  const [confirmationTimeLeft, setConfirmationTimeLeft] = useState(0);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
   // Manual Account Creation Validation & Caution State
   const [signupErrors, setSignupErrors] = useState<{
@@ -58,6 +65,33 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
   const [gmailOtpCode, setGmailOtpCode] = useState('');
   const [gmailOtpStep, setGmailOtpStep] = useState<1 | 2>(1);
   const [gmailOtpLoading, setGmailOtpLoading] = useState(false);
+
+  // Returns from the code step to the sign-up form, keeping the details already typed.
+  const returnToSignupWith = (notice: string) => {
+    setSignupCode('');
+    setLatestOtpPreview('');
+    setSignupCodeNotice(notice);
+    setMode('signup');
+  };
+
+  // Confirmation code countdown: when the minute runs out, the unconfirmed account is removed.
+  useEffect(() => {
+    if (mode !== 'signup-code') return;
+    if (confirmationTimeLeft > 0) {
+      const tick = window.setTimeout(() => setConfirmationTimeLeft((seconds) => seconds - 1), 1000);
+      return () => window.clearTimeout(tick);
+    }
+    returnToSignupWith(TIME_EXPIRED_NOTICE);
+    api.expireSignup(signupEmail.trim()).catch((err: Error) => {
+      console.warn('[Sign-up] Could not remove the unconfirmed account:', err.message);
+    });
+  }, [mode, confirmationTimeLeft, signupEmail]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const tick = window.setTimeout(() => setResendCooldown((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => window.clearTimeout(tick);
+  }, [resendCooldown]);
 
   // 1. Handle Manual Login
   const handleManualLogin = async (e: React.FormEvent) => {
@@ -133,32 +167,93 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
 
     setSignupErrors({});
     setShowCautionSign(false);
+    setSignupCodeNotice('');
     setSignupLoading(true);
     try {
-      const fullName = `${firstName.trim()} ${lastName.trim()}`;
-      const res = await signUp(signupEmail.trim(), signupPassword, {
+      const res = await api.initiateSignup({
+        email: signupEmail.trim(),
+        password: signupPassword,
         first_name: firstName.trim(),
         last_name: lastName.trim(),
         phone: cleanPhone,
-        full_name: fullName,
       });
-      if (res?.error) throw res.error;
-
-      // Automatically sign in the newly registered resident account
-      const signRes = await customerSignIn(signupEmail.trim(), signupPassword);
-      if (signRes?.error) {
-        toast('Account created! Please enter your password to sign in.');
-        setEmail(signupEmail.trim());
-        setMode('login');
-      } else {
-        toast(`Welcome to Rock View Beach Resort, ${fullName}! ✦`);
-        if (returnTo) navigate(returnTo, { replace: true });
-      }
+      setLatestOtpPreview(res?.otp_preview || '');
+      setSignupCode('');
+      setConfirmationTimeLeft(60);
+      setResendCooldown(30);
+      setMode('signup-code');
+      toast(`We sent a 6-digit code to ${signupEmail.trim()}. Enter it within 1 minute to finish creating your account.`);
     } catch (err: any) {
       toast(err.message || 'Account registration failed. Please check your details.', true);
     } finally {
       setSignupLoading(false);
     }
+  };
+
+  // 2b. Confirm the 6-digit code, then sign in the new resident account
+  const handleConfirmSignupCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (signupCode.length !== 6) {
+      toast('Please enter the 6-digit code from your email.', true);
+      return;
+    }
+    setSignupLoading(true);
+    try {
+      await api.confirmSignup2FA(signupEmail.trim(), signupCode);
+      const signRes = await customerSignIn(signupEmail.trim(), signupPassword);
+      setSignupPassword('');
+      if (signRes?.error) {
+        toast('Account confirmed! Please enter your password to sign in.');
+        setEmail(signupEmail.trim());
+        setMode('login');
+      } else {
+        toast(`Welcome to Rock View Beach Resort, ${firstName.trim()} ${lastName.trim()}! ✦`);
+        if (returnTo) navigate(returnTo, { replace: true });
+      }
+    } catch (err: any) {
+      const message: string = err.message || 'The code could not be confirmed. Please try again.';
+      const attemptsLeft = message.match(/(\d+) attempts remaining/);
+      if (attemptsLeft) {
+        toast(`That code does not match. ${attemptsLeft[1]} tries left.`, true);
+      } else if (message.includes('Too many')) {
+        returnToSignupWith(TOO_MANY_WRONG_CODES_NOTICE);
+      } else if (message.includes('expired') || message.includes('Try Again')) {
+        returnToSignupWith(TIME_EXPIRED_NOTICE);
+      } else {
+        toast(message, true);
+      }
+    } finally {
+      setSignupLoading(false);
+    }
+  };
+
+  const handleResendSignupCode = async () => {
+    if (resendCooldown > 0 || signupLoading) return;
+    setSignupLoading(true);
+    try {
+      const res = await api.resendSignup2FA(signupEmail.trim());
+      setLatestOtpPreview(res?.otp_preview || '');
+      setSignupCode('');
+      setConfirmationTimeLeft(60);
+      setResendCooldown(30);
+      toast(`A new code was sent to ${signupEmail.trim()}. Enter it within 1 minute.`);
+    } catch (err: any) {
+      const message: string = err.message || 'The new code could not be sent. Please try again.';
+      if (message.includes('expired') || message.includes('Try Again')) {
+        returnToSignupWith(TIME_EXPIRED_NOTICE);
+      } else {
+        toast(message, true);
+      }
+    } finally {
+      setSignupLoading(false);
+    }
+  };
+
+  const handleChangeSignupDetails = () => {
+    api.expireSignup(signupEmail.trim()).catch((err: Error) => {
+      console.warn('[Sign-up] Could not remove the unconfirmed account:', err.message);
+    });
+    returnToSignupWith('');
   };
 
   // 3. Handle Google OAuth
@@ -343,6 +438,7 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
             <p className="rl-card__subtitle">
               {mode === 'login' && 'Sign in to access your resort bookings, services, and digital room pass.'}
               {mode === 'signup' && 'Create your resident guest account to unlock direct rates & instant vouchers.'}
+              {mode === 'signup-code' && 'Enter the 6-digit code we emailed you to finish creating your resident account.'}
               {mode === 'forgot-request' && 'Enter your registered email address to receive your 6-digit recovery code.'}
               {mode === 'forgot-verify' && `Enter the verification code sent to ${recoveryEmail} and your new password.`}
               {mode === 'gmail-otp' && 'Fast passwordless access with your Gmail address and 6-digit OTP.'}
@@ -483,6 +579,9 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
           {/* ============================================================ */}
           {mode === 'signup' && (
             <form onSubmit={handleCreateAccount} noValidate>
+              {signupCodeNotice && (
+                <p className="rl-code-notice" role="status">{signupCodeNotice}</p>
+              )}
               {/* POPUP CAUTION SIGN BANNER */}
               {showCautionSign && Object.keys(signupErrors).length > 0 && (
                 <div ref={cautionSignRef} className="rl-caution-popup" role="alert">
@@ -723,6 +822,71 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
                 {signupLoading ? 'Creating Account…' : 'Create Resident Account'}
               </button>
             </form>
+          )}
+
+          {/* ============================================================ */}
+          {/* MODE: CONFIRM A NEW ACCOUNT WITH THE 6-DIGIT CODE            */}
+          {/* ============================================================ */}
+          {mode === 'signup-code' && (
+            <div className="rl-recovery-box">
+              <button
+                type="button"
+                className="rl-recovery-back rl-code-back"
+                onClick={handleChangeSignupDetails}
+              >
+                <i className="fas fa-arrow-left" /> Change Details
+              </button>
+
+              {latestOtpPreview && (
+                <p className="rl-code-preview">Confirmation code: <strong>{latestOtpPreview}</strong></p>
+              )}
+
+              <form onSubmit={handleConfirmSignupCode}>
+                <div className="rl-form-group">
+                  <label className="rl-label" htmlFor="rl-signup-code">6-Digit Confirmation Code</label>
+                  <div className="rl-input-wrap">
+                    <i className="fas fa-shield-halved rl-input-icon" />
+                    <input
+                      id="rl-signup-code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      required
+                      autoFocus
+                      value={signupCode}
+                      onChange={(e) => setSignupCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="123456"
+                      className="rl-input"
+                    />
+                  </div>
+                </div>
+
+                <p className="rl-code-timer">
+                  {confirmationTimeLeft} seconds left to enter the code. Check your inbox and spam folder.
+                </p>
+
+                <button
+                  type="submit"
+                  disabled={signupLoading}
+                  className="rl-submit-btn"
+                >
+                  {signupLoading && <span className="rl-spinner" aria-hidden="true" />}
+                  {signupLoading ? 'Confirming…' : 'Confirm Account'}
+                </button>
+
+                <div className="rl-code-actions">
+                  <button
+                    type="button"
+                    className="rl-forgot-link"
+                    onClick={handleResendSignupCode}
+                    disabled={resendCooldown > 0 || signupLoading}
+                  >
+                    {resendCooldown > 0 ? `Send a new code in ${resendCooldown} seconds` : 'Send a new code'}
+                  </button>
+                </div>
+              </form>
+            </div>
           )}
 
           {/* ============================================================ */}

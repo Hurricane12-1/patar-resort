@@ -1,6 +1,7 @@
 import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
+import jwt from 'jsonwebtoken';
 
 // Real HTTP requests to the sign-up, sign-in code and password reset routes, with the database replaced
 // by an in-memory stand-in so nothing leaves this machine. Only requests that stop before any mail or
@@ -24,6 +25,7 @@ before(async () => {
   ({ redis } = await import('../src/lib/redis.js'));
   const { errorHandler } = await import('../src/middleware/errors.js');
   const { default: authRouter } = await import('../src/routes/auth.routes.js');
+  const { authenticate } = await import('../src/middleware/auth.js');
 
   admin.auth.admin.listUsers = async ({ page = 1, perPage = 50 } = {}) => ({
     data: { users: fake.users.slice((page - 1) * perPage, page * perPage) },
@@ -70,6 +72,7 @@ before(async () => {
   const app = express();
   app.use(express.json());
   app.use('/api', authRouter);
+  app.get('/api/gate-probe', authenticate, (req, res) => res.json({ ok: true }));
   app.use(errorHandler);
   await new Promise((resolve) => {
     server = app.listen(0, '127.0.0.1', resolve);
@@ -97,46 +100,58 @@ const post = async (path, body) => {
 const newGuest = (email) => ({ email, password: 'LongEnough1', first_name: 'Eve', last_name: 'Attacker', phone: '09171234567' });
 
 describe('POST /auth/register', () => {
-  test('refuses an address that already has an account and changes nothing', async () => {
+  test('is retired: it creates no account, session or record for anyone', async () => {
     fake.rows.customers = [{ id: 'c1', email: 'taken-customer@example.com' }];
-    fake.rows.profiles = [{ id: 'p1', email: 'taken-profile@example.com' }];
-    fake.rows.employee_accounts = [{ id: 'e1', email: 'taken-staff@example.com' }];
-    fake.users = [{ id: 'u1', email: 'taken-signin@example.com' }];
-
-    for (const email of ['taken-customer@example.com', 'taken-profile@example.com', 'taken-staff@example.com', 'taken-signin@example.com']) {
+    for (const email of ['taken-customer@example.com', 'fresh-guest@example.com']) {
       const res = await post('/auth/register', newGuest(email));
-      assert.equal(res.status, 409, email);
-      assert.equal(res.body.code, 'ACCOUNT_EXISTS', email);
-      assert.match(res.body.message, /already exists/);
+      assert.equal(res.status, 410, email);
       assert.equal(res.body.token, undefined, email);
+      assert.equal(res.body.session, undefined, email);
     }
     assert.deepEqual(fake.writes, []);
   });
+});
 
-  test('matches an existing address whatever its letter case', async () => {
-    fake.rows.customers = [{ id: 'c1', email: 'Mixed.Case@Example.com' }];
-    const res = await post('/auth/register', newGuest('mixed.case@example.com'));
-    assert.equal(res.status, 409);
-    assert.deepEqual(fake.writes, []);
-  });
+describe('accounts still waiting for their 6-digit code', () => {
+  const waitingUser = { id: 'pending-1', email: 'waiting@example.com', user_metadata: { confirmed: false } };
 
-  test('stops one address after 3 attempts in 15 minutes and says when to try again', async () => {
-    fake.rows.customers = [{ id: 'c1', email: 'busy@example.com' }];
-    for (let i = 0; i < 3; i += 1) assert.equal((await post('/auth/register', newGuest('busy@example.com'))).status, 409);
-    const res = await post('/auth/register', newGuest('busy@example.com'));
-    assert.equal(res.status, 429);
-    assert.equal(res.body.code, 'SEND_LIMIT');
-    assert.match(res.body.message, /Try again in \d+ minutes/);
-    assert.ok(Number(res.retryAfter) > 0);
-  });
-
-  test('a request with bad details is refused before it counts against the limit', async () => {
-    fake.rows.customers = [{ id: 'c1', email: 'busy2@example.com' }];
-    for (let i = 0; i < 12; i += 1) {
-      const res = await post('/auth/register', { ...newGuest('busy2@example.com'), password: 'short' });
-      assert.equal(res.status, 400);
+  const withSupabaseSignIn = async (user, run) => {
+    const { admin } = await import('../src/lib/supabase.js');
+    const original = admin.auth.signInWithPassword;
+    admin.auth.signInWithPassword = async () => ({
+      data: {
+        user,
+        session: { access_token: 'supabase-token', refresh_token: 'supabase-refresh', token_type: 'bearer', expires_in: 3600, user },
+      },
+      error: null,
+    });
+    try {
+      return await run();
+    } finally {
+      admin.auth.signInWithPassword = original;
     }
-    assert.equal((await post('/auth/register', newGuest('busy2@example.com'))).status, 409);
+  };
+
+  test('POST /auth/login refuses it even when Supabase accepts the password, and returns no session', async () => {
+    const res = await withSupabaseSignIn(waitingUser, () => post('/auth/login', { email: 'waiting@example.com', password: 'LongEnough1' }));
+    assert.equal(res.status, 400);
+    assert.match(res.body.message, /not confirmed yet/);
+    assert.equal(res.body.token, undefined);
+    assert.equal(res.body.session, undefined);
+  });
+
+  test('a token issued while the account was waiting is refused by protected routes', async () => {
+    const secret = process.env.SUPABASE_JWT_SECRET || 'rock-view-dev-jwt-secret-very-secure-2026';
+    const token = jwt.sign({ sub: 'pending-1', email: 'waiting@example.com', user_metadata: { confirmed: false } }, secret, { algorithm: 'HS256', expiresIn: '1h' });
+    const res = await fetch(`${base}/gate-probe`, { headers: { authorization: `Bearer ${token}` } });
+    assert.equal(res.status, 401);
+  });
+
+  test('a token for an account that has confirmed its code is accepted', async () => {
+    const secret = process.env.SUPABASE_JWT_SECRET || 'rock-view-dev-jwt-secret-very-secure-2026';
+    const token = jwt.sign({ sub: 'confirmed-1', email: 'confirmed@example.com', user_metadata: { confirmed: true } }, secret, { algorithm: 'HS256', expiresIn: '1h' });
+    const res = await fetch(`${base}/gate-probe`, { headers: { authorization: `Bearer ${token}` } });
+    assert.equal(res.status, 200);
   });
 });
 

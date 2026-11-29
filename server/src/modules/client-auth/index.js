@@ -20,6 +20,8 @@ import { verifyCustomerCredentials, findCustomerByEmail, saveCustomer } from '..
 
 export const clientAuthRouter = Router();
 
+const UNCONFIRMED_ACCOUNT_MESSAGE = 'This account is not confirmed yet. Create the account again to get a new 6-digit code.';
+
 /**
  * ============================================================================
  * STRICT CUSTOMER / GUEST AUTHENTICATION HANDLER
@@ -210,10 +212,14 @@ export const handleClientLogin = asyncH(async (req, res) => {
   if (!authData) {
     await recordFailedAttempt(req.ip, userIdent, req);
     if (authErr?.message?.includes('Email not confirmed') || authErr?.code === 'email_not_confirmed') {
-      throw new ApiError(400, 'Your email address has not been confirmed yet. Please check your inbox for the confirmation link.');
+      throw new ApiError(400, UNCONFIRMED_ACCOUNT_MESSAGE);
     }
     if (authErr instanceof ApiError) throw authErr;
     throw new ApiError(401, 'Invalid login credentials. Please check your customer email/username and password.');
+  }
+
+  if (authData.user?.user_metadata?.confirmed === false) {
+    throw new ApiError(400, UNCONFIRMED_ACCOUNT_MESSAGE);
   }
 
   // 4. Strict Persona Boundary: Prevent Executive Administrators from authenticating on customer endpoint

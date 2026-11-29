@@ -683,6 +683,60 @@
 }
 
 /* ==========================================================================
+   NEW ACCOUNT CONFIRMATION CODE STEP
+   ========================================================================== */
+.rl-code-notice {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.1);
+  color: #fde68a;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.rl-code-preview {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.12);
+  color: #a7f3d0;
+  font-size: 0.85rem;
+}
+
+.rl-code-timer {
+  margin: 0 0 16px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+.rl-code-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.rl-code-back {
+  min-height: 44px;
+}
+
+.rl-code-actions .rl-forgot-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+.rl-forgot-link:disabled {
+  color: #94a3b8;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+/* ==========================================================================
    FIELD WARNINGS & POPUP CAUTION SIGN (MANUAL ACCOUNT CREATION)
    ========================================================================== */
 
