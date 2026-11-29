@@ -14,7 +14,7 @@ const SECTIONS = [
   { id: 'data-deletion', title: 'User Data Deletion', icon: 'fa-user-shield' },
 ];
 
-export default function PolicyPage() {
+export default function PolicyPage({ embedded = false }: { embedded?: boolean } = {}) {
   const location = useLocation();
   const [activeSection, setActiveSection] = useState('downpayment');
   const [deletionEmail, setDeletionEmail] = useState('');
@@ -24,6 +24,7 @@ export default function PolicyPage() {
   const [deletionError, setDeletionError] = useState('');
 
   useEffect(() => {
+    if (embedded) return;
     const params = new URLSearchParams(location.search);
     const codeParam = params.get('id') || params.get('code');
     if (codeParam) {
@@ -115,9 +116,9 @@ export default function PolicyPage() {
   };
 
   return (
-    <div className="policy-page" style={{ minHeight: '100vh', background: '#070D14', color: '#F8FAFC', fontFamily: 'var(--font-sans)' }}>
+    <div className="policy-page" style={embedded ? { color: '#F8FAFC', fontFamily: 'var(--font-sans)' } : { minHeight: '100vh', background: '#070D14', color: '#F8FAFC', fontFamily: 'var(--font-sans)' }}>
       {/* Top Header */}
-      <header style={{
+      {!embedded && <header style={{
         position: 'sticky',
         top: 0,
         zIndex: 50,
@@ -175,10 +176,10 @@ export default function PolicyPage() {
             </Link>
           </div>
         </div>
-      </header>
+      </header>}
 
       {/* Hero Banner */}
-      <section style={{
+      {!embedded && <section style={{
         padding: '50px 20px 40px',
         background: 'radial-gradient(circle at 50% 0%, rgba(14, 165, 233, 0.15) 0%, transparent 70%)',
         textAlign: 'center',
@@ -225,13 +226,13 @@ export default function PolicyPage() {
             Everything you need to know about locking your dates with a <strong style={{ color: '#F8FAFC' }}>50% reservation downpayment</strong>, contactless RFID check-in, pool rules, dining privileges, and serene stay standards in Patar, Bolinao.
           </p>
         </div>
-      </section>
+      </section>}
 
       {/* Main Layout with Sticky Nav & Content */}
-      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '36px 20px 80px', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 32 }}>
+      <div style={{ maxWidth: 1200, margin: '0 auto', padding: embedded ? '0' : '36px 20px 80px', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 32 }}>
         
         {/* Quick Nav Pills Bar */}
-        <div style={{
+        {!embedded && <div style={{
           display: 'flex',
           gap: 8,
           overflowX: 'auto',
@@ -266,7 +267,7 @@ export default function PolicyPage() {
               </button>
             );
           })}
-        </div>
+        </div>}
 
         {/* Policy Content Sections */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 32 }}>
@@ -382,19 +383,19 @@ export default function PolicyPage() {
               <div style={{ background: 'rgba(255, 255, 255, 0.02)', padding: 18, borderRadius: 10, border: '1px solid rgba(255, 255, 255, 0.05)', textAlign: 'center' }}>
                 <span style={{ fontSize: '0.75rem', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>Standard Check-in</span>
                 <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#38BDF8', marginTop: 4 }}>2:00 PM</div>
-                <span style={{ fontSize: '0.78rem', color: '#64748B' }}>Early check-in subject to room readiness</span>
+                <span style={{ fontSize: '0.78rem', color: '#94A3B8' }}>Early check-in subject to room readiness</span>
               </div>
 
               <div style={{ background: 'rgba(255, 255, 255, 0.02)', padding: 18, borderRadius: 10, border: '1px solid rgba(255, 255, 255, 0.05)', textAlign: 'center' }}>
                 <span style={{ fontSize: '0.75rem', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>Standard Check-out</span>
                 <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#F59E0B', marginTop: 4 }}>12:00 NN</div>
-                <span style={{ fontSize: '0.78rem', color: '#64748B' }}>Late checkout must be arranged with desk</span>
+                <span style={{ fontSize: '0.78rem', color: '#94A3B8' }}>Late checkout must be arranged with desk</span>
               </div>
 
               <div style={{ background: 'rgba(255, 255, 255, 0.02)', padding: 18, borderRadius: 10, border: '1px solid rgba(255, 255, 255, 0.05)', textAlign: 'center' }}>
                 <span style={{ fontSize: '0.75rem', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>Sanitation Buffer</span>
                 <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#10B981', marginTop: 4 }}>2 Hours</div>
-                <span style={{ fontSize: '0.78rem', color: '#64748B' }}>12:00 NN to 2:00 PM deep cleaning</span>
+                <span style={{ fontSize: '0.78rem', color: '#94A3B8' }}>12:00 NN to 2:00 PM deep cleaning</span>
               </div>
             </div>
 
@@ -877,6 +878,7 @@ export default function PolicyPage() {
                   onChange={(e) => setDeletionReason(e.target.value)}
                   aria-label="Deletion scope"
                   style={{
+                    maxWidth: '100%',
                     padding: '10px 12px',
                     borderRadius: 8,
                     background: 'rgba(15, 23, 42, 0.9)',
@@ -910,7 +912,7 @@ export default function PolicyPage() {
           </section>
 
           {/* Contact / Help Footer Card */}
-          <div style={{
+          {!embedded && <div style={{
             background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.15) 0%, rgba(14, 165, 233, 0.05) 100%)',
             border: '1px solid rgba(56, 189, 248, 0.2)',
             borderRadius: 16,
@@ -943,19 +945,19 @@ export default function PolicyPage() {
                 Reserve Your Stay Now
               </Link>
             </div>
-          </div>
+          </div>}
 
         </div>
       </div>
 
       {/* Editorial Footer */}
-      <footer style={{
+      {!embedded && <footer style={{
         borderTop: '1px solid rgba(255, 255, 255, 0.08)',
         background: '#04070B',
         padding: '30px 20px',
         textAlign: 'center',
         fontSize: '0.8rem',
-        color: '#64748B',
+        color: '#94A3B8',
       }}>
         <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
           <div>
@@ -969,7 +971,7 @@ export default function PolicyPage() {
             <Link to="/data-deletion" style={{ color: '#38BDF8', textDecoration: 'none', fontWeight: 600 }}>User Data Deletion</Link>
           </div>
         </div>
-      </footer>
+      </footer>}
     </div>
   );
 }

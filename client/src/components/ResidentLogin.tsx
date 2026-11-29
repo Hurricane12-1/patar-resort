@@ -1,8 +1,10 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.tsx';
 import { api } from '../lib/api.ts';
 import { toast } from './Toasts.tsx';
+import PolicyDialog from './PolicyDialog.tsx';
+import type { PolicyKind } from './PolicyDialog.tsx';
 import '../styles/resident-login.css';
 
 const SIGNUP_CODE_SECONDS = 600;
@@ -67,6 +69,20 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
   const [gmailOtpCode, setGmailOtpCode] = useState('');
   const [gmailOtpStep, setGmailOtpStep] = useState<1 | 2>(1);
   const [gmailOtpLoading, setGmailOtpLoading] = useState(false);
+
+  // Resort Terms and Privacy Policy, opened from the sign-up checkbox
+  const [policyKind, setPolicyKind] = useState<PolicyKind | null>(null);
+  const policyTriggerRef = useRef<HTMLElement | null>(null);
+
+  const openPolicy = (kind: PolicyKind, trigger: HTMLElement) => {
+    policyTriggerRef.current = trigger;
+    setPolicyKind(kind);
+  };
+
+  const closePolicy = useCallback(() => {
+    setPolicyKind(null);
+    window.setTimeout(() => policyTriggerRef.current?.focus(), 0);
+  }, []);
 
   // Returns from the code step to the sign-up form, keeping the details already typed.
   const returnToSignupWith = (notice: string) => {
@@ -792,15 +808,23 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
                   />
                   <span style={{ color: signupErrors.termsAgreed ? '#fca5a5' : undefined }}>
                     I agree to the{' '}
-                    <a href="/terms" target="_blank" rel="noopener noreferrer" className="rl-terms-link">
+                    <button
+                      type="button"
+                      className="rl-terms-link"
+                      aria-haspopup="dialog"
+                      onClick={(e) => openPolicy('terms', e.currentTarget)}
+                    >
                       Resort Terms of Stay
-                      <span className="rl-visually-hidden"> (opens in a new tab)</span>
-                    </a>{' '}
+                    </button>{' '}
                     and{' '}
-                    <a href="/privacy" target="_blank" rel="noopener noreferrer" className="rl-terms-link">
+                    <button
+                      type="button"
+                      className="rl-terms-link"
+                      aria-haspopup="dialog"
+                      onClick={(e) => openPolicy('privacy', e.currentTarget)}
+                    >
                       Privacy Policy
-                      <span className="rl-visually-hidden"> (opens in a new tab)</span>
-                    </a>
+                    </button>
                     .
                   </span>
                 </label>
@@ -1252,6 +1276,7 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
           </div>
         </div>
       </div>
+      {policyKind && <PolicyDialog kind={policyKind} onClose={closePolicy} />}
     </div>
   );
 }
