@@ -53,9 +53,6 @@ export default function RecoveryPortal() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, () => {
         fetchLiveRecoveryData();
       })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'audit_logs' }, () => {
-        fetchLiveRecoveryData();
-      })
       .subscribe();
 
     return () => {

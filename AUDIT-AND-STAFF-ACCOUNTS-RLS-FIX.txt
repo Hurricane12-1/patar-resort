@@ -1,0 +1,45 @@
+-- ============================================================
+-- AUDIT LOG AND STAFF ACCOUNTS: ROW ACCESS FIX (run in the Supabase SQL editor)
+-- Select all of this file, paste it, then press Run. Safe to run again.
+-- Run it after the new server is live on Render (it redeploys from main),
+-- and after RESERVATIONS-RLS-FIX.txt.
+-- It runs as one transaction: if a step fails, nothing changes.
+--
+-- What it does
+--   Turns on row security for audit_logs and employee_accounts and removes
+--   every policy on them, whatever it is named.
+--   With no policies left, only the server (service role) can read or write
+--   these two tables. Browsers and signed-in staff get nothing.
+--
+-- Why: employee_accounts holds staff login data, and audit_logs is the record
+-- of who did what. Anyone with the public anon key could read or change them.
+-- The server already reads and writes both tables with its own key.
+-- ============================================================
+
+begin;
+
+-- Drop every policy on the two tables, including older ones whose names are not listed here.
+do $$
+declare
+  p record;
+begin
+  for p in
+    select schemaname, tablename, policyname
+    from pg_policies
+    where schemaname = 'public' and tablename in ('audit_logs', 'employee_accounts')
+  loop
+    execute format('drop policy if exists %I on %I.%I', p.policyname, p.schemaname, p.tablename);
+  end loop;
+end
+$$;
+
+alter table public.audit_logs enable row level security;
+alter table public.employee_accounts enable row level security;
+
+commit;
+
+notify pgrst, 'reload schema';
+
+-- Optional check after running. Both tables should show rowsecurity = true, and the policy list should be empty:
+-- select tablename, rowsecurity from pg_tables where schemaname = 'public' and tablename in ('audit_logs', 'employee_accounts');
+-- select tablename, policyname from pg_policies where schemaname = 'public' and tablename in ('audit_logs', 'employee_accounts');

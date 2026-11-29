@@ -330,12 +330,16 @@ export function GuestPortalProvider({ children }: { children: ReactNode }) {
         details: message.trim(),
       })) as GuestTicket;
       if (topic === PROBLEM_TOPIC) {
-        const note = `[CLIENT_DISPUTE] ${ticket.tracking_id}: ${message.trim()}`;
-        const { error } = await supabase
-          .from('reservations')
-          .update({ status: 'disputed', notes: booking.notes ? `${booking.notes}\n${note}` : note })
-          .eq('id', booking.dbId);
-        if (!error) setBookings((list) => list.map((b) => (b.id === booking.id ? { ...b, status: 'disputed' } : b)));
+        try {
+          await api.fileDispute({
+            reservation_id: booking.dbId,
+            category: topic,
+            description: `${ticket.tracking_id}: ${message.trim()}`,
+          });
+          setBookings((list) => list.map((b) => (b.id === booking.id ? { ...b, status: 'disputed' } : b)));
+        } catch (err) {
+          console.warn('[Disputes] The booking could not be flagged as disputed:', err);
+        }
       }
       await loadTickets();
       return ticket;

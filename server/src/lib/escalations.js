@@ -1,4 +1,5 @@
 import { ApiError } from '../middleware/errors.js';
+import { admin, getSystemAdminClient } from './supabase.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CASE_STATUSES = ['disputed', 'flagged', 'cancelled', 'pending', 'escalated'];
@@ -21,7 +22,13 @@ function actorFields(user) {
   };
 }
 
-async function writeAudit(client, user, action, details) {
+// The audit trail is written and read with the server's own client, whoever the signed-in user is.
+async function auditClient() {
+  return (await getSystemAdminClient().catch(() => null)) || admin;
+}
+
+async function writeAudit(user, action, details) {
+  const client = await auditClient();
   const { error } = await client.from('audit_logs').insert({ action, ...actorFields(user), details });
   return error ? error.message || 'unknown database error' : null;
 }
@@ -71,7 +78,7 @@ export async function createEscalation(client, user, input) {
       status: 'disputed',
       line: `[STAFF_ESCALATION (${severity.toUpperCase()})]: ${reason}`,
     });
-    const auditError = await writeAudit(client, user, 'STAFF_ESCALATE_TO_RECOVERY', {
+    const auditError = await writeAudit(user, 'STAFF_ESCALATE_TO_RECOVERY', {
       ...details,
       reservation_id: reservationId,
       previous_status: previousStatus,
@@ -95,7 +102,7 @@ export async function createEscalation(client, user, input) {
   if (roomError) throw dbError('read the room', roomError);
   if (!room) throw new ApiError(404, 'No room has that ID.');
 
-  const auditError = await writeAudit(client, user, 'STAFF_ESCALATE_TO_RECOVERY', {
+  const auditError = await writeAudit(user, 'STAFF_ESCALATE_TO_RECOVERY', {
     ...details,
     reservation_id: null,
     room_id: room.id,
@@ -134,7 +141,8 @@ export async function listEscalationCases(client) {
     .limit(50);
   if (caseError) throw dbError('load the recovery cases', caseError);
 
-  const { data: events, error: eventError } = await client
+  const audit = await auditClient();
+  const { data: events, error: eventError } = await audit
     .from('audit_logs')
     .select('*')
     .or(ESCALATION_EVENTS)
@@ -156,7 +164,7 @@ async function decideCase(client, user, reservationId, { status, label, auditAct
     line,
     requireOpenCase: true,
   });
-  const auditError = await writeAudit(client, user, auditAction, {
+  const auditError = await writeAudit(user, auditAction, {
     reservation_id: reservationId,
     previous_status: previousStatus,
     new_status: status,

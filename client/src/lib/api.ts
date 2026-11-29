@@ -1339,6 +1339,10 @@ export const api = {
     saveBlobAsFile(blob, match?.[1] || 'jd_beach_house_analytics_report.csv');
   },
 
+  // A guest's dispute about one of their bookings. The server flags the booking and records the audit entry.
+  fileDispute: (body: { reservation_id?: string | null; category: string; description: string }) =>
+    req<{ success: boolean; reservation_id: string | null }>('/disputes', { method: 'POST', body, slowWrite: true }),
+
   // Staff escalations to the recovery desk; the server saves the case and the audit entry
   createEscalation: (body: { reservation_id?: string | null; room_id?: string | null; category: string; severity: string; reason: string }) =>
     req<EscalationResult>('/escalations', { method: 'POST', body }),

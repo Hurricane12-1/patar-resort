@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.tsx';
-import { supabase } from '../lib/supabaseClient.ts';
+import { api } from '../lib/api.ts';
 import { toast } from '../components/Toasts.tsx';
 
 interface ClientLayoutProps {
@@ -12,7 +12,7 @@ interface ClientLayoutProps {
  * ClientLayout - End-User Self-Service Namespace Wrapper (/client)
  * Narrative: The client initiates requests, manages their profile, submits data, and tracks status in real time.
  * Clients NEVER see internal operational controls or staff routes.
- * Explicit State Handoff: Transfers disputed stays directly into Supabase and queues them for the /recovery team.
+ * Explicit State Handoff: Sends disputed stays to the server, which queues them for the /recovery team.
  */
 export default function ClientLayout({ children }: ClientLayoutProps) {
   const { customerProfile, profile, signOutCustomer } = useAuth();
@@ -38,34 +38,13 @@ export default function ClientLayout({ children }: ClientLayoutProps) {
     try {
       const resId = disputeForm.reservationId.trim();
 
-      // Explicit State Transition in Supabase if a valid reservation ID was provided
-      if (resId) {
-        await supabase
-          .from('reservations')
-          .update({
-            status: 'disputed',
-            notes: `[CLIENT_DISPUTE]: ${disputeForm.description.trim()}`,
-          })
-          .eq('id', resId);
-      }
-
-      // Log dispute action into Supabase audit_logs
-      await supabase.from('audit_logs').insert({
-        action: 'CLIENT_DISPUTE_FILED',
-        user_id: activeProfile?.id || null,
-        resource: 'dispute',
-        details: {
-          actor_email: activeProfile?.email || 'resident@guest.ph',
-          actor_role: 'customer',
-          reservation_id: resId || 'unspecified',
-          category: disputeForm.category,
-          description: disputeForm.description.trim(),
-          source_namespace: '/client',
-          target_namespace: '/recovery',
-        },
+      await api.fileDispute({
+        reservation_id: resId || null,
+        category: disputeForm.category,
+        description: disputeForm.description.trim(),
       });
 
-      toast('✦ Your dispute resolution ticket has been securely transferred to the Recovery Team in Supabase.');
+      toast('Your dispute has been sent to the Recovery Team.');
       setShowDisputeModal(false);
       setDisputeForm({ reservationId: '', category: 'Reservation Modification Dispute', description: '' });
     } catch (err: any) {

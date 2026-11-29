@@ -750,6 +750,53 @@ r.patch('/reservations/:id', authenticate, requireReservationDesk, asyncH(async 
 }));
 
 // POST /reservations/:id/refund-request
+const disputeSchema = z.object({
+  reservation_id: z.string().uuid().nullable().optional(),
+  category: z.string().trim().min(1).max(120),
+  description: z.string().trim().min(3).max(1000),
+});
+
+// A guest's dispute about one of their own bookings. Flags the booking for the recovery team and records the audit entry.
+r.post('/disputes', authenticate, validate(disputeSchema), asyncH(async (req, res) => {
+  const { category, description } = req.body;
+  const reservationId = req.body.reservation_id || null;
+  const sysClient = await getSystemAdminClient();
+
+  if (reservationId) {
+    const { data: booking, error } = await sysClient
+      .from('reservations')
+      .select('id, guest_id, email, notes')
+      .eq('id', reservationId)
+      .maybeSingle();
+    if (error) throw new ApiError(500, error.message);
+    if (!booking || !ownsReservation(req.user, booking)) {
+      throw new ApiError(404, 'We could not find that booking on your account.');
+    }
+    const notes = [booking.notes, `[CLIENT_DISPUTE]: ${description}`].filter(Boolean).join('\n');
+    const { error: updateError } = await sysClient
+      .from('reservations')
+      .update({ status: 'disputed', notes })
+      .eq('id', reservationId);
+    if (updateError) throw new ApiError(500, updateError.message);
+  }
+
+  await logAuditEvent({
+    actor: req.user,
+    action: 'CLIENT_DISPUTE_FILED',
+    resourceType: 'dispute',
+    resourceId: reservationId,
+    details: {
+      reservation_id: reservationId || 'unspecified',
+      category,
+      description,
+      source_namespace: '/client',
+      target_namespace: '/recovery',
+    },
+    req,
+  });
+  return res.status(201).json({ success: true, reservation_id: reservationId });
+}));
+
 r.post('/reservations/:id/refund-request', authenticate,
   validate(z.object({
     reason: z.string().max(500).optional(),

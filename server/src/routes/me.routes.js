@@ -395,7 +395,7 @@ r.post('/admin/users', authenticate, requireAdmin,
       authUser = data;
     }
 
-    const client = req.sb || admin;
+    const client = admin;
     const { data: prof, error: profErr } = await client.from('profiles')
       .upsert({ id: authUser.user.id, email, username: cleanUsername, first_name, middle_name, last_name, full_name, phone, role: profileRole, position: resolvedPos })
       .select().single();
@@ -468,7 +468,7 @@ r.patch('/admin/users/:id/role', authenticate, requireAdmin,
     const canonicalRole = normalizeEmployeeRole(req.body.role);
     const profileRole = mapProfileRole(canonicalRole);
     const resolvedDept = canonicalRole === 'customer' ? undefined : normalizeEmployeeDepartment(canonicalRole, req.body.department);
-    const client = req.sb || admin;
+    const client = admin;
 
     // Disallow promoting customer accounts - new employees/hirees must be provisioned directly
     const { data: existingProf } = await client.from('profiles').select('role, full_name').eq('id', req.params.id).maybeSingle();
@@ -522,7 +522,7 @@ r.post('/admin/users/:id/reset-password', authenticate, requireAdmin,
       if (authErr) console.warn('[Admin Reset Password] Admin auth notice:', authErr.message);
     } catch {}
 
-    const client = req.sb || admin;
+    const client = admin;
     const { data: prof } = await client.from('profiles').select('full_name, phone').eq('id', userId).maybeSingle();
     try {
       await client.from('employee_accounts')
@@ -571,7 +571,7 @@ r.patch('/admin/users/:id', authenticate, requireAdmin,
       ? normalizeEmployeeDepartment(canonicalRole || 'staff', department)
       : undefined;
 
-    const client = req.sb || admin;
+    const client = admin;
     if (canonicalRole && canonicalRole !== 'customer') {
       const { data: targetProf } = await client.from('profiles').select('role').eq('id', userId).maybeSingle();
       if (targetProf && (targetProf.role === 'customer' || !targetProf.role)) {
