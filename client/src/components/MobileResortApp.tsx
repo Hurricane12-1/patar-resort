@@ -3742,7 +3742,7 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
                       id="reserve-payment"
                       value={paymentChoice}
                       onChange={(e) => setPaymentChoice(e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-lg border border-[#B0B0B0] bg-white text-sm focus:outline-none focus:border-[#222222] cursor-pointer"
+                      className="w-full px-3 py-2.5 rounded-lg border border-[#B0B0B0] bg-white text-[#222222] text-sm focus:outline-none focus:border-[#222222] cursor-pointer"
                     >
                       {savedPayments.map((method) => (
                         <option key={method.id} value={`saved:${method.id}`}>
