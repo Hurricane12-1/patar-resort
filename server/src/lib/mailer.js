@@ -200,7 +200,7 @@ export async function sendPasswordResetSuccess({ to, name = 'Guest' }) {
  * Sends a 6-digit Two-Factor Authentication (2FA) verification code
  * via Nodemailer (Google Mail / SMTP) to confirm client account creation before finalization.
  */
-export async function sendSignup2FAOTP({ to, code, name = 'Guest', provider = 'email' }) {
+export async function sendSignup2FAOTP({ to, code, name = 'Guest', provider = 'email', validFor = '1 minute' }) {
   const mail = getTransporter();
 
   const providerLabel = provider === 'facebook'
@@ -252,7 +252,7 @@ export async function sendSignup2FAOTP({ to, code, name = 'Guest', provider = 'e
                       ${code}
                     </span>
                     <span style="display: block; font-size: 12px; color: #64748B; margin-top: 8px;">
-                      ⏱️ Valid for 15 minutes · Confirms Client Identity & Guest Manifest
+                      ⏱️ Valid for ${validFor} · Confirms Client Identity & Guest Manifest
                     </span>
                   </td>
                 </tr>
@@ -293,7 +293,7 @@ Mabuhay, ${name}!
 
 Your 2FA verification code to finalize account sign-up is: ${code}
 
-This code is valid for 15 minutes. Never share this code with anyone.
+This code is valid for ${validFor}. Never share this code with anyone.
 
 Rock View Beach Resort
 Brgy. Patar, Bolinao, Pangasinan, Philippines

@@ -112,6 +112,7 @@ r.post('/auth/otp/send', asyncH(async (req, res) => {
     code,
     name: cleanName || 'Valued Resident',
     provider: 'gmail',
+    validFor: '10 minutes',
   }).catch((err) => console.warn('[OTP Mailer Notice]:', err.message));
 
   return res.json({
