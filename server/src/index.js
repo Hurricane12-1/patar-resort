@@ -4,7 +4,7 @@ import https from 'https';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { env } from './config/env.js';
+import { env, isRender } from './config/env.js';
 import { securityHeaders, corsPolicy, globalLimiter, cookieTokenizer, antiXssSanitizer, apiCacheControl } from './middleware/security.js';
 import { concurrencyLimiter, testLimiter, getLimiterStats, resetLimiterBuckets } from './middleware/adaptiveLimiter.js';
 import { ngwfFirewall, pathNormalizer } from './middleware/ngwfSecurity.js';
@@ -16,6 +16,7 @@ import { bootstrapFramework } from './framework/ModuleLoader.js';
 import { registry } from './framework/ModuleRegistry.js';
 import { startSchemaCollector } from './services/schemaCollector.js';
 import { startPaymentHoldSweeper } from './lib/paymentHolds.js';
+import { startKeepAlive } from './lib/keepAlive.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -208,6 +209,9 @@ server.listen(env.port, () => {
 
   // Release bookings whose 15-minute downpayment window has closed
   startPaymentHoldSweeper();
+
+  // Render's free tier sleeps idle services, so ping this service's public URL to keep it awake
+  if (isRender) startKeepAlive({ baseUrl: process.env.RENDER_EXTERNAL_URL });
 
   // Secondary port listener (4000) for legacy script & test compatibility
   if (!process.env.RENDER && env.port !== 4000) {
