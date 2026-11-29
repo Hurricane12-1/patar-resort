@@ -25,7 +25,6 @@ export default function TelemetryTracker() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-admin-token-key': 'etc-34',
         },
         body: JSON.stringify({ session_id, path: location.pathname }),
       }).catch(() => {});

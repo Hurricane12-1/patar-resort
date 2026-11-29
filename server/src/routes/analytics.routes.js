@@ -6,7 +6,7 @@ import { redis } from '../lib/redis.js';
 
 const r = Router();
 
-// Each admin analytics route also needs requireAdmin, since requireAdminSecurityBlock admits accounting.
+// requireAdmin checks the role. requireAdminSecurityBlock checks the verified administrator record.
 r.get('/analytics/overview', authenticate, requireAdmin, requireAdminSecurityBlock, asyncH(async (req, res) => {
   const cacheKey = 'analytics:overview';
   const cached = await redis.get(cacheKey);
