@@ -272,49 +272,6 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  // Google OAuth URL Hash Listener (implicit grant access_token)
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const hash = window.location.hash;
-    if (hash && hash.includes('access_token=')) {
-      const params = new URLSearchParams(hash.substring(1));
-      const accessToken = params.get('access_token');
-      if (accessToken) {
-        fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        })
-          .then((r) => r.json())
-          .then(async (userinfo) => {
-            if (userinfo?.email) {
-              const res: any = await api.googleLogin({
-                email: userinfo.email,
-                name: userinfo.name || userinfo.email.split('@')[0],
-                first_name: userinfo.given_name || '',
-                last_name: userinfo.family_name || '',
-                picture: userinfo.picture || '',
-                sub: userinfo.sub || '',
-              });
-              if (res?.session) {
-                setCustomerSession(res.session);
-                const prof = res.profile || res.user;
-                setCustomerProfile(prof);
-                if (typeof sessionStorage !== 'undefined') {
-                  sessionStorage.setItem('jd_customer_session', JSON.stringify(res.session));
-                  sessionStorage.setItem('jd_customer_jwt', res.session.access_token);
-                  sessionStorage.setItem('jd_customer_profile', JSON.stringify(prof));
-                }
-                window.history.replaceState(null, '', window.location.pathname);
-                toast(`Welcome to Rock View Beach Resort, ${prof.full_name || userinfo.name}! ✦`);
-              }
-            }
-          })
-          .catch((err) => {
-            console.warn('[Google OAuth Token Parse Notice]:', err);
-          });
-      }
-    }
-  }, []);
-
   // Supabase Auth listener (for OAuth callbacks like Google/Facebook)
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange(async (event, s) => {
@@ -1012,31 +969,7 @@ export function AuthProvider({ children }) {
     setAuthOpen,
     needsProfileCompletion,
     setNeedsProfileCompletion,
-    signInWithGoogle: async (directPayload?: { email?: string; name?: string; first_name?: string; last_name?: string; picture?: string; credential?: string }) => {
-      // 1. Direct payload authentication (from Google Account prompt or One-Tap)
-      if (directPayload?.email || directPayload?.credential) {
-        const res: any = await api.googleLogin(directPayload);
-        if (res?.session) {
-          setCustomerSession(res.session);
-          const prof = res.profile || res.user || {
-            id: res.user?.id || 'google_guest',
-            email: directPayload.email,
-            full_name: directPayload.name || (directPayload.email ? directPayload.email.split('@')[0] : 'Resident Guest'),
-            role: 'customer',
-            provider: 'google',
-          };
-          setCustomerProfile(prof);
-          if (typeof sessionStorage !== 'undefined') {
-            sessionStorage.setItem('jd_customer_session', JSON.stringify(res.session));
-            sessionStorage.setItem('jd_customer_jwt', res.session.access_token);
-            sessionStorage.setItem('jd_customer_profile', JSON.stringify(prof));
-          }
-          setAuthOpen(false);
-          toast(`Welcome to Rock View Beach Resort, ${prof.full_name || 'Resident Guest'}! ✦`);
-          return { data: res, error: null };
-        }
-      }
-
+    signInWithGoogle: async () => {
       // Google OAuth via Supabase (matches Google Console redirect: https://owhodkhzldygavuwnqfg.supabase.co/auth/v1/callback)
       const redirectUrl = `${window.location.origin}/client`;
       const res = await supabase.auth.signInWithOAuth({

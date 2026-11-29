@@ -22,7 +22,7 @@ import { setSignInPassword, setCustomerTablePassword, setStaffPassword, setLocal
 
 // Modular Authentication Services (Separated Client & Administrator Modules)
 import { handleAdminLogin } from '../modules/admin-auth/index.js';
-import { handleClientLogin, handleGoogleAuth, handleFacebookAuth } from '../modules/client-auth/index.js';
+import { handleClientLogin, handleFacebookAuth } from '../modules/client-auth/index.js';
 
 const r = Router();
 
@@ -54,8 +54,11 @@ r.post('/auth/admin/login', handleAdminLogin);
  */
 r.post('/auth/login', handleClientLogin);
 r.post('/auth/client/login', handleClientLogin);
-r.post('/auth/google', handleGoogleAuth);
-r.post('/auth/client/google', handleGoogleAuth);
+const retiredGoogleSignIn = asyncH(async () => {
+  throw new ApiError(410, 'Google sign-in is no longer available at this address. Use the Google button on the sign-in page.');
+});
+r.post('/auth/google', retiredGoogleSignIn);
+r.post('/auth/client/google', retiredGoogleSignIn);
 r.post('/auth/facebook', handleFacebookAuth);
 r.post('/auth/client/facebook', handleFacebookAuth);
 

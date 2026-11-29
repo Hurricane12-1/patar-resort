@@ -540,8 +540,6 @@ export const api = {
   // Authentication & Profile Identity
   login: (credentials: { email?: string; username?: string; identifier?: string; password: string }) =>
     req('/auth/login', { method: 'POST', body: credentials }),
-  googleLogin: (payload: { credential?: string; email?: string; name?: string; first_name?: string; last_name?: string; picture?: string; sub?: string; googleId?: string }) =>
-    req('/auth/google', { method: 'POST', body: payload }),
   // req() attaches the Supabase session from Facebook OAuth; the server reads identity from it, not a body.
   facebookLogin: () =>
     req('/auth/facebook', { method: 'POST' }),

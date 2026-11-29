@@ -190,6 +190,19 @@ describe('POST /auth/signup/confirm-2fa', () => {
   });
 });
 
+describe('POST /auth/google', () => {
+  test('is retired: an email in the request gets no session and changes nothing', async () => {
+    fake.rows.customers = [{ id: 'c-victim', email: 'victim@example.com', full_name: 'Victim Guest' }];
+    for (const path of ['/auth/google', '/auth/client/google']) {
+      const res = await post(path, { email: 'victim@example.com', name: 'Anyone at all' });
+      assert.equal(res.status, 410, path);
+      assert.equal(res.body.session, undefined, path);
+      assert.equal(res.body.token, undefined, path);
+    }
+    assert.deepEqual(fake.writes, []);
+  });
+});
+
 describe('POST /auth/forgot-password', () => {
   test('answers an unknown address exactly like a known one and sends nothing', async () => {
     const first = await post('/auth/forgot-password', { email: 'nobody-one@example.com' });
