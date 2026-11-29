@@ -7,8 +7,11 @@ import express from 'express';
 // text message would be sent are made.
 process.env.SUPABASE_URL = 'http://127.0.0.1:9';
 delete process.env.SHOW_OTP_PREVIEW;
+for (const name of ['SMTP_USER', 'SMTP_PASS', 'GOOGLE_SMTP_USER', 'GOOGLE_SMTP_PASS', 'GMAIL_USER', 'GMAIL_APP_PASSWORD', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM']) {
+  process.env[name] = '';
+}
 
-const fake = { users: [], rows: {}, writes: [] };
+const fake = { users: [], rows: {}, writes: [], failAuthUpdate: false };
 
 let server;
 let base;
@@ -22,13 +25,17 @@ before(async () => {
   const { errorHandler } = await import('../src/middleware/errors.js');
   const { default: authRouter } = await import('../src/routes/auth.routes.js');
 
-  admin.auth.admin.listUsers = async () => ({ data: { users: fake.users }, error: null });
+  admin.auth.admin.listUsers = async ({ page = 1, perPage = 50 } = {}) => ({
+    data: { users: fake.users.slice((page - 1) * perPage, page * perPage) },
+    error: null,
+  });
   admin.auth.admin.createUser = async (args) => {
     fake.writes.push(`createUser:${args.email}`);
     return { data: { user: { id: 'new-user-id' } }, error: null };
   };
-  admin.auth.admin.updateUserById = async () => {
-    fake.writes.push('updateUserById');
+  admin.auth.admin.updateUserById = async (id) => {
+    if (fake.failAuthUpdate) return { data: null, error: { message: 'sign-in service is down' } };
+    fake.writes.push(`updateUserById:${id}`);
     return { data: null, error: null };
   };
   admin.auth.admin.deleteUser = async () => {
@@ -55,7 +62,7 @@ before(async () => {
       insert: () => { fake.writes.push(`${table}.insert`); return chain; },
       update: () => { fake.writes.push(`${table}.update`); return chain; },
       delete: () => { fake.writes.push(`${table}.delete`); return chain; },
-      then: (resolve) => resolve({ data: matching(), error: null }),
+      then: (resolve, reject) => Promise.resolve({ data: matching(), error: null }).then(resolve, reject),
     };
     return chain;
   };
@@ -78,6 +85,7 @@ beforeEach(() => {
   fake.users = [];
   fake.rows = {};
   fake.writes = [];
+  fake.failAuthUpdate = false;
   authSendGuard.reset();
 });
 
@@ -200,6 +208,57 @@ describe('sign-in code and sign-up code requests', () => {
     assert.equal(res.status, 429);
     const record = await redis.get('signup_2fa:resend@example.com');
     assert.equal(record.code, '111111');
+  });
+});
+
+describe('POST /auth/reset-password', () => {
+  const resetBody = (email, code) => ({ email, code, new_password: 'NewPassw0rd' });
+  const saveCode = (email, code) =>
+    redis.set(`recovery:${email}`, { code, userId: null, email, attempts: 0, createdAt: Date.now() }, 900);
+
+  test('finds a guest far down the sign-in user list and changes the password', async () => {
+    fake.users = Array.from({ length: 2500 }, (_, i) => ({ id: `user-${i}`, email: `person${i}@example.com` }));
+    fake.rows.customers = [{ id: 'user-2250', email: 'person2250@example.com' }];
+    await saveCode('person2250@example.com', '654321');
+
+    const res = await post('/auth/reset-password', resetBody('person2250@example.com', '654321'));
+    assert.equal(res.status, 200);
+    assert.match(res.body.message, /successfully reset/);
+    assert.ok(fake.writes.includes('updateUserById:user-2250'));
+    assert.ok(fake.writes.includes('customers.update'));
+    assert.equal(await redis.get('recovery:person2250@example.com'), null);
+  });
+
+  test('counts wrong codes: the fifth retires the code and the right one no longer works', async () => {
+    fake.users = [{ id: 'user-1', email: 'guarded@example.com' }];
+    await saveCode('guarded@example.com', '111111');
+
+    const statuses = [];
+    for (let i = 0; i < 5; i += 1) {
+      statuses.push((await post('/auth/reset-password', resetBody('guarded@example.com', `00000${i}`))).status);
+    }
+    assert.deepEqual(statuses, [400, 400, 400, 400, 429]);
+
+    const right = await post('/auth/reset-password', resetBody('guarded@example.com', '111111'));
+    assert.equal(right.status, 429);
+    assert.deepEqual(fake.writes.filter((write) => !write.startsWith('audit_logs')), []);
+  });
+
+  test('keeps the code and answers an error when the sign-in service cannot be changed', async () => {
+    fake.users = [{ id: 'user-9', email: 'unlucky@example.com' }];
+    fake.failAuthUpdate = true;
+    await saveCode('unlucky@example.com', '222222');
+
+    const res = await post('/auth/reset-password', resetBody('unlucky@example.com', '222222'));
+    assert.equal(res.status, 503);
+    assert.notEqual(await redis.get('recovery:unlucky@example.com'), null);
+  });
+
+  test('answers 404 for an address with no account, even with a valid code on file', async () => {
+    await saveCode('ghost@example.com', '333333');
+    const res = await post('/auth/reset-password', resetBody('ghost@example.com', '333333'));
+    assert.equal(res.status, 404);
+    assert.deepEqual(fake.writes, []);
   });
 });
 

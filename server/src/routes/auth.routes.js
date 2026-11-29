@@ -17,6 +17,8 @@ import { saveCustomer, findCustomerByEmail } from '../lib/customerStore.js';
 import { authSendGuard, enforceSendLimit } from '../lib/authSendGuard.js';
 import { findAccountByEmail, hasAccount } from '../lib/accountLookup.js';
 import { requestRecoveryCode } from '../lib/recoveryRequest.js';
+import { resetPasswordWithCode } from '../lib/passwordReset.js';
+import { setSignInPassword, setCustomerTablePassword, setStaffPassword, setLocalStorePassword } from '../lib/passwordStores.js';
 
 // Modular Authentication Services (Separated Client & Administrator Modules)
 import { handleAdminLogin } from '../modules/admin-auth/index.js';
@@ -1104,132 +1106,51 @@ r.post('/auth/verify-recovery-code',
 
 /**
  * Step 3: Reset Password with Verified Code
+ * Wrong codes are counted (5 retire the code) and the new password is written to every place that
+ * holds one. See lib/passwordReset.js.
  */
 r.post('/auth/reset-password',
   validateJoi(joiSchemas.resetPassword),
   asyncH(async (req, res) => {
     const { email, code, new_password } = req.body;
-    const cleanEmail = email.trim().toLowerCase();
-    const cacheKey = `recovery:${cleanEmail}`;
-
-    const record = await redis.get(cacheKey);
-    if (!record || String(record.code) !== String(code).trim()) {
-      throw new ApiError(400, 'Invalid or expired recovery code. Please request a new code.');
-    }
-
-    // Resolve user ID & account details
-    let userId = record.userId;
-    let guestName = 'Valued User';
-    let targetPhone = null;
-
-    if (!userId) {
-      try {
-        const { data: usersData } = await admin.auth.admin.listUsers();
-        const found = usersData?.users?.find((u) => u.email?.toLowerCase() === cleanEmail);
-        if (found) userId = found.id;
-      } catch {}
-    }
-
-    // Check employee_accounts
-    let targetEmployee = null;
-    try {
-      const { data: emp } = await admin.from('employee_accounts')
-        .select('*')
-        .or(`email.ilike.${cleanEmail},employee_id.ilike.${cleanEmail}`)
-        .single();
-      if (emp) {
-        targetEmployee = emp;
-        if (!userId && emp.auth_user_id) userId = emp.auth_user_id;
-        guestName = emp.full_name || guestName;
-      }
-    } catch {}
-
-    if (!userId && !targetEmployee) {
-      throw new ApiError(404, 'No account matching this email address was found.');
-    }
-
-    // Fetch profile for notification personalization
-    if (userId) {
-      try {
-        const { data: prof } = await admin.from('profiles').select('phone, full_name').eq('id', userId).single();
-        if (prof) {
-          guestName = prof.full_name || guestName;
-          targetPhone = prof.phone;
+    const reply = await resetPasswordWithCode({ email, code, newPassword: new_password }, {
+      lockout: (id) => checkBruteForceLockout(req.ip, id),
+      recordFailure: (id) => recordFailedAttempt(req.ip, id, req),
+      recordSuccess: (id) => recordSuccessfulAttempt(req.ip, id),
+      getCode: (key) => redis.get(key),
+      saveCode: (key, value, ttlSeconds) => redis.set(key, value, ttlSeconds),
+      deleteCode: (key) => redis.del(key),
+      findAccount: findAccountByEmail,
+      stores: {
+        signIn: setSignInPassword,
+        customers: setCustomerTablePassword,
+        staff: setStaffPassword,
+        local: setLocalStorePassword,
+      },
+      notify: ({ to, name, phone, userId }) => {
+        sendPasswordResetSuccess({ to, name }).catch(() => {});
+        if (phone && authSendGuard.consumePhone({ phone }).allowed) {
+          pingSMS({
+            profileId: userId,
+            toPhone: phone,
+            body: 'Rock View Beach Resort: Your account password has been successfully updated. You may now log in.',
+          }).catch(() => {});
         }
-      } catch {}
-    }
-
-    let authUpdated = false;
-    if (userId) {
-      const { error: updateErr } = await admin.auth.admin.updateUserById(userId, {
-        password: new_password,
-      });
-      if (!updateErr) authUpdated = true;
-    }
-
-    // Also update password hash in customers table
-    try {
-      await admin.from('customers')
-        .update({ password: hashPassword(new_password), updated_at: new Date().toISOString() })
-        .ilike('email', cleanEmail);
-      authUpdated = true;
-    } catch (custErr) {
-      console.warn('[Customers Table Password Reset Warning]:', custErr.message);
-    }
-
-    // Also synchronize password to employee_accounts if an employee record exists
-    let empUpdated = false;
-    try {
-      const { error: empErr } = await admin.from('employee_accounts')
-        .update({ password: hashPassword(new_password) })
-        .or(`email.ilike.${cleanEmail},auth_user_id.eq.${userId || '00000000-0000-0000-0000-000000000000'}`);
-      if (!empErr) empUpdated = true;
-    } catch {}
-
-    if (!authUpdated && !empUpdated) {
-      throw new ApiError(500, 'Failed to update security password in database.');
-    }
-
-    // Invalidate the recovery code from Redis immediately
-    await redis.del(cacheKey);
-
-    // Send confirmation Email via Nodemailer
-    sendPasswordResetSuccess({
-      to: cleanEmail,
-      name: guestName,
-    }).catch(() => {});
-
-    // Send confirmation SMS if phone exists
-    if (targetPhone) {
-      pingSMS({
-        profileId: userId,
-        toPhone: targetPhone,
-        body: 'Rock View Beach Resort: Your account password has been successfully updated. You may now log in.',
-      }).catch(() => {});
-    }
-
-    // Auto-log security password reset event
-    await logAuditEvent({
-      actor: {
-        id: userId,
-        email: cleanEmail,
-        full_name: guestName,
-        role: 'customer',
       },
-      action: 'PASSWORD_RESET',
-      resourceType: 'user_security',
-      resourceId: userId,
-      details: {
-        process: 'Account Password Reset',
-        message: `Password was successfully updated for account ${cleanEmail}`,
-      },
-      req,
-    }).catch(() => {});
-
-    return res.json({
-      success: true,
-      message: 'Your password has been successfully reset. You may now log in with your new password.',
+      audit: ({ userId, email: accountEmail, name }) => logAuditEvent({
+        actor: { id: userId, email: accountEmail, full_name: name, role: 'customer' },
+        action: 'PASSWORD_RESET',
+        resourceType: 'user_security',
+        resourceId: userId,
+        details: {
+          process: 'Account Password Reset',
+          message: `Password was successfully updated for account ${accountEmail}`,
+        },
+        req,
+      }).catch(() => {}),
+      now: Date.now,
     });
+    return res.json(reply);
   }));
 
 // =========================================================================
