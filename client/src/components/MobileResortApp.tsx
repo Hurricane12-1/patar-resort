@@ -36,6 +36,7 @@ import {
 import { describeNights, nightLevel, openRoomsForRange, roomNights, type RoomNight } from '../lib/stayCalendar';
 import { combinedCapacity, splitPartyAcrossRooms } from '../lib/multiRoom';
 import RoomPhoto from './guest/RoomPhoto';
+import RoomDetailDialog from './RoomDetailDialog';
 import { AvailableRoomsPanel, CalendarRoomChips, NightDots, roomDotClass } from './guest/StayCalendarRooms';
 
 // =============================================================================
@@ -239,6 +240,8 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   // Rooms the guest has picked. One room unless "more than one room" is switched on; each picked room is booked.
   const [selectedRoomIds, setSelectedRoomIds] = useState<string[]>([]);
+  const [detailRoomId, setDetailRoomId] = useState<string | null>(null);
+  const [bookingScrollPending, setBookingScrollPending] = useState(false);
   const [multiRoom, setMultiRoom] = useState(false);
   const [activeLodgingCategory, setActiveLodgingCategory] = useState<'room' | 'cottage'>('room');
   const [reservations, setReservations] = useState<ReservationWindow[]>([]);
@@ -1081,6 +1084,34 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
     setGuests((g) => ({ ...g, children: Math.max(0, Math.min(g.children + delta, maxCapacity - g.adults)) }));
   const changeInfants = (delta: number) =>
     setGuests((g) => ({ ...g, infants: Math.max(0, Math.min(g.infants + delta, MAX_INFANTS)) }));
+
+  const focusBookingWorkspace = () => {
+    document.getElementById('booking-workspace')?.scrollIntoView({ behavior: 'smooth' });
+    document.querySelector<HTMLButtonElement>('#reserve-rooms button')?.focus({ preventScroll: true });
+  };
+
+  // Booking needs a signed-in guest. A visitor is asked to sign in first and lands on the booking area afterwards.
+  const bookRoom = (room: Room) => {
+    // Set the category directly: handleCategorySwitch would re-pick a room from the stale selection.
+    const type = room.offering_type === 'cottage' ? 'cottage' : 'room';
+    setActiveLodgingCategory(type);
+    setDrawerCategory(type);
+    chooseRoom(room.id);
+    if (signedInGuest) {
+      focusBookingWorkspace();
+      return;
+    }
+    setBookingScrollPending(true);
+    setAuthOpen?.(true);
+  };
+
+  useEffect(() => {
+    if (!signedInGuest || !bookingScrollPending) return;
+    setBookingScrollPending(false);
+    window.setTimeout(focusBookingWorkspace, 0);
+  }, [signedInGuest, bookingScrollPending]);
+
+  const detailRoom = rooms.find((room) => room.id === detailRoomId) ?? null;
 
   const chooseRoom = (roomId: string) => {
     setRoomMode('manual');
@@ -1988,10 +2019,21 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
           </div>
         </section>
 
+        {detailRoom && (
+          <RoomDetailDialog
+            key={detailRoom.id}
+            room={detailRoom}
+            onClose={() => setDetailRoomId(null)}
+            onBook={(room) => {
+              setDetailRoomId(null);
+              window.setTimeout(() => bookRoom(room), 0);
+            }}
+          />
+        )}
         {/* =====================================================================
              ROOMS & SUITES SHOWCASE (Auto-Scrolling Accommodations Strip)
              ===================================================================== */}
-        <section id="rooms-showcase" className="mx-auto w-full max-w-6xl px-5 sm:px-8 lg:px-10 pt-16 md:pt-24 scroll-mt-20">
+        <section id="rooms-showcase"className="mx-auto w-full max-w-6xl px-5 sm:px-8 lg:px-10 pt-16 md:pt-24 scroll-mt-20">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <span className="block text-[11px] font-medium uppercase tracking-[0.28em] text-cyan font-bold">
@@ -2044,15 +2086,7 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
               return (
                 <article
                   key={room.id}
-                  onClick={() => {
-                    // Set the category directly: handleCategorySwitch would re-pick a room from the stale selection.
-                    const type = room.offering_type === 'cottage' ? 'cottage' : 'room';
-                    setActiveLodgingCategory(type);
-                    setDrawerCategory(type);
-                    chooseRoom(room.id);
-                    document.getElementById('booking-workspace')?.scrollIntoView({ behavior: 'smooth' });
-                  }}
-                  className={`group relative h-80 w-[280px] sm:w-[320px] shrink-0 snap-start overflow-hidden rounded-3xl border cursor-pointer transition shadow-xl ${
+                  className={`group relative h-80 w-[280px] sm:w-[320px] shrink-0 snap-start overflow-hidden rounded-3xl border transition shadow-xl has-focus-visible:ring-2 has-focus-visible:ring-cyan has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-[#060B18] ${
                     isSelected ? 'border-cyan shadow-cyan/30' : 'border-white/10 hover:border-cyan/50'
                   }`}
                 >
@@ -2073,6 +2107,12 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
                       ₱{Number(room.rate_php || 0).toLocaleString()} <span className="font-sans text-[11px] text-white/60">/ night</span>
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setDetailRoomId(room.id)}
+                    aria-label={`View details for ${room.name}`}
+                    className="absolute inset-0 z-10 cursor-pointer focus-visible:outline-none"
+                  />
                 </article>
               );
             })}
