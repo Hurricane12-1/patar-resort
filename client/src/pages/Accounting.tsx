@@ -7,26 +7,36 @@ import { api } from '../lib/api.ts';
 import { money, fmtDate } from '../lib/format.ts';
 import { toast } from '../components/Toasts.tsx';
 import PriceChangeRequestPanel from '../components/PriceChangeRequestPanel.tsx';
-import { canAccessPortal } from '../lib/rbac.ts';
+import { canAccessPortal, isAdministrator } from '../lib/rbac.ts';
 import { AppPageLoader } from '../components/LoadingAnimations.tsx';
 
 export default function Accounting() {
   const { staffProfile, adminProfile } = useAuth();
   const currentProf = staffProfile || adminProfile;
   const isAuthorized = canAccessPortal(currentProf, 'accounting');
+  const canSeeRevenue = isAdministrator(currentProf);
   const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(canSeeRevenue);
+  const [revenueError, setRevenueError] = useState(false);
 
   useEffect(() => {
-    if (isAuthorized) {
-      api.analyticsOverview()
-        .then(setData)
-        .catch((e) => toast(e.message, true))
-        .finally(() => setLoading(false));
-    } else {
-      setLoading(false);
+    if (!canSeeRevenue) return;
+    api.analyticsOverview()
+      .then(setData)
+      .catch((e) => {
+        setRevenueError(true);
+        toast(e.message, true);
+      })
+      .finally(() => setLoading(false));
+  }, [canSeeRevenue]);
+
+  const downloadSpreadsheet = async () => {
+    try {
+      await api.exportAnalyticsCSV();
+    } catch {
+      toast('The spreadsheet could not be downloaded. Try again in a moment.', true);
     }
-  }, [isAuthorized]);
+  };
 
   if (!isAuthorized) {
     return (
@@ -51,20 +61,8 @@ export default function Accounting() {
     );
   }
 
-  if (loading || !data) {
-    return (
-      <div className="staff-accounting-workspace" style={{ padding: '32px 16px' }}>
-        <AppPageLoader
-          title="Loading Accounting Ledger & Folios…"
-          subtitle="Fetching verified revenue disbursements, trial balance, and accounting journals."
-          variant="sky"
-          layout="dashboard"
-        />
-      </div>
-    );
-  }
-
-  const { overview: ov = {} } = data;
+  const revenueReady = canSeeRevenue && !loading && !revenueError && Boolean(data);
+  const ov = data?.overview ?? {};
 
   return (
     <div className="staff-accounting-workspace resort-fade-enter">
@@ -78,91 +76,121 @@ export default function Accounting() {
             Financial Audit <em style={{ fontStyle: 'italic', color: '#0284C7' }}>&amp; Ledgers Portal</em>
           </h2>
           <p className="accounting-header-sub">
-            Real-time resort financial health, revenue stream breakdown, and Supabase audit reconciliation
+            {canSeeRevenue
+              ? 'Real-time resort financial health, revenue stream breakdown, and audit reconciliation'
+              : 'Transaction ledger and rate change requests'}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-sky btn-sm"
-          onClick={api.exportAnalyticsCSV}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 18px', borderRadius: 12, fontWeight: 700 }}
-        >
-          <i className="fas fa-file-arrow-down" />
-          <span>Export Financial Audit CSV</span>
-        </button>
+        {canSeeRevenue && (
+          <button
+            type="button"
+            className="btn btn-sky btn-sm"
+            onClick={downloadSpreadsheet}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 18px', borderRadius: 12, fontWeight: 700 }}
+          >
+            <i className="fas fa-file-arrow-down" aria-hidden="true" />
+            <span>Download spreadsheet</span>
+          </button>
+        )}
       </div>
 
-      {/* FINANCIAL KPIS (4-Column Executive Grid) */}
-      <div className="accounting-stat-grid">
-        <div className="accounting-kpi-card">
-          <span className="accounting-kpi-label">Gross Resort Revenue</span>
-          <b className="accounting-kpi-val">{money(ov.total_revenue_php || 0)}</b>
-          <span className="accounting-kpi-hint">All reconciled stays &amp; add-ons</span>
+      {canSeeRevenue && loading && (
+        <div style={{ padding: '32px 16px' }}>
+          <AppPageLoader
+            title="Loading Accounting Ledger & Folios…"
+            subtitle="Fetching verified revenue disbursements, trial balance, and accounting journals."
+            variant="sky"
+            layout="dashboard"
+          />
         </div>
-        <div className="accounting-kpi-card">
-          <span className="accounting-kpi-label">ADR (Avg Daily Rate)</span>
-          <b className="accounting-kpi-val">
-            {money(ov.adr_php || 0)} <span style={{ fontSize: '.75rem', fontWeight: 500, color: '#64748B' }}>/ night</span>
-          </b>
-          <span className="accounting-kpi-hint">Across active rooms</span>
+      )}
+
+      {canSeeRevenue && revenueError && (
+        <div className="panel" style={{ marginBottom: 20 }}>
+          <p className="muted small">Revenue totals could not be loaded. Refresh the page to try again.</p>
         </div>
-        <div className="accounting-kpi-card">
-          <span className="accounting-kpi-label">RevPAR (Rev per Room)</span>
-          <b className="accounting-kpi-val">{money(ov.revpar_php || 0)}</b>
-          <span className="accounting-kpi-hint">Capacity performance index</span>
+      )}
+
+      {revenueReady && (
+        <div className="accounting-stat-grid">
+          <div className="accounting-kpi-card">
+            <span className="accounting-kpi-label">Gross Resort Revenue</span>
+            <b className="accounting-kpi-val">{money(ov.total_revenue_php || 0)}</b>
+            <span className="accounting-kpi-hint">All reconciled stays &amp; add-ons</span>
+          </div>
+          <div className="accounting-kpi-card">
+            <span className="accounting-kpi-label">ADR (Avg Daily Rate)</span>
+            <b className="accounting-kpi-val">
+              {money(ov.adr_php || 0)} <span style={{ fontSize: '.75rem', fontWeight: 500, color: '#64748B' }}>/ night</span>
+            </b>
+            <span className="accounting-kpi-hint">Across active rooms</span>
+          </div>
+          <div className="accounting-kpi-card">
+            <span className="accounting-kpi-label">RevPAR (Rev per Room)</span>
+            <b className="accounting-kpi-val">{money(ov.revpar_php || 0)}</b>
+            <span className="accounting-kpi-hint">Capacity performance index</span>
+          </div>
+          <div className="accounting-kpi-card">
+            <span className="accounting-kpi-label">Weekly Revenue Total</span>
+            <b className="accounting-kpi-val">{money(ov.revenue_week_php || 0)}</b>
+            <span className="accounting-kpi-hint">Current 7-day operational cycle</span>
+          </div>
         </div>
-        <div className="accounting-kpi-card">
-          <span className="accounting-kpi-label">Weekly Revenue Total</span>
-          <b className="accounting-kpi-val">{money(ov.revenue_week_php || 0)}</b>
-          <span className="accounting-kpi-hint">Current 7-day operational cycle</span>
-        </div>
-      </div>
+      )}
+
+      {!canSeeRevenue && (
+        <p className="muted small" style={{ marginBottom: 20 }}>
+          Revenue totals are shown only to the administrator.
+        </p>
+      )}
 
       {/* REVENUE BREAKDOWN & AUDIT SUMMARY */}
       <div className="admin-grid">
-        <div className="panel">
-          <h3 className="serif" style={{ fontSize: '1.25rem', fontWeight: 800, margin: '0 0 16px', color: '#0F172A' }}>
-            Revenue Stream Breakdown
-          </h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div className="bk-row">
-              <div className="bk-main">
-                <h4>Room Stays &amp; Lodging</h4>
-                <p className="muted small">Overnight rooms and verified day-use cottage reservations</p>
+        {revenueReady && (
+          <div className="panel">
+            <h3 className="serif" style={{ fontSize: '1.25rem', fontWeight: 800, margin: '0 0 16px', color: '#0F172A' }}>
+              Revenue Stream Breakdown
+            </h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="bk-row">
+                <div className="bk-main">
+                  <h4>Room Stays &amp; Lodging</h4>
+                  <p className="muted small">Overnight rooms and verified day-use cottage reservations</p>
+                </div>
+                <b className="serif" style={{ fontSize: '1.25rem', color: '#0284C7' }}>
+                  {money(ov.room_revenue_php || 0)}
+                </b>
               </div>
-              <b className="serif" style={{ fontSize: '1.25rem', color: '#0284C7' }}>
-                {money(ov.room_revenue_php || 0)}
-              </b>
-            </div>
 
-            <div className="bk-row">
-              <div className="bk-main">
-                <h4>Resort Amenities &amp; Pool Access</h4>
-                <p className="muted small">Day &amp; night pool access add-ons and guest amenities</p>
+              <div className="bk-row">
+                <div className="bk-main">
+                  <h4>Resort Amenities &amp; Pool Access</h4>
+                  <p className="muted small">Day &amp; night pool access add-ons and guest amenities</p>
+                </div>
+                <b className="serif" style={{ fontSize: '1.25rem', color: '#0284C7' }}>
+                  {money(ov.dining_revenue_php || 0)}
+                </b>
               </div>
-              <b className="serif" style={{ fontSize: '1.25rem', color: '#0284C7' }}>
-                {money(ov.dining_revenue_php || 0)}
-              </b>
-            </div>
 
-            <div className="bk-row">
-              <div className="bk-main">
-                <h4>Island Outrigger Tours</h4>
-                <p className="muted small">Patar excursions, boat charters, and island tours</p>
+              <div className="bk-row">
+                <div className="bk-main">
+                  <h4>Island Outrigger Tours</h4>
+                  <p className="muted small">Patar excursions, boat charters, and island tours</p>
+                </div>
+                <b className="serif" style={{ fontSize: '1.25rem', color: '#0284C7' }}>
+                  {money(ov.tour_revenue_php || 0)}
+                </b>
               </div>
-              <b className="serif" style={{ fontSize: '1.25rem', color: '#0284C7' }}>
-                {money(ov.tour_revenue_php || 0)}
-              </b>
             </div>
           </div>
-        </div>
+        )}
 
         <div className="panel">
           <h3 className="serif" style={{ fontSize: '1.25rem', fontWeight: 800, margin: '0 0 12px', color: '#0F172A' }}>
             Accounting Audit Summary
           </h3>
           <p className="muted small" style={{ marginBottom: 20, lineHeight: 1.6, color: '#64748B' }}>
-            All payments are reconciled against Supabase database constraints, verified front-desk check-ins, and guest folio vouchers.
+            All payments are reconciled against verified front-desk check-ins and guest folio vouchers.
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -184,7 +212,7 @@ export default function Accounting() {
       {/* CSV FINANCIAL AUDIT AUTO-READER (Executive Light Theme) */}
       <div style={{ marginTop: 8 }}>
         <CsvTableViewer
-          title="Financial Audit & Transaction Ledger CSV Reader"
+          title="Transaction ledger file reader"
           defaultFilename="jd_financial_audit.csv"
           isLightMode={true}
         />

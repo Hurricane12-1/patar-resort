@@ -5,6 +5,7 @@ import { chevronSelectStyle } from '../../lib/selectChevron';
 import StatusPill from '../../components/StatusPill';
 import AvailabilityCalendar from '../../components/AvailabilityCalendar';
 import { exportReservationsCSV } from '../../lib/ledgerUtils';
+import '../../styles/analytics-views.css';
 import { api } from '../../lib/api';
 import { resolveReservationOfferingType, getManilaTodayISO, addDaysISO, OfferingType } from '../../lib/offeringSpecs';
 import { reservationRoomName, roomNameLookup } from '../../lib/reservationRoom';
@@ -266,6 +267,17 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
 
         {/* Right: Export & New Booking Actions */}
         <div className="pms-header-actions">
+          {ledgerSubView === 'debit_credit' && (
+            <button
+              type="button"
+              className={`pms-export-btn ${!isLightMode ? 'dark' : ''}`}
+              onClick={() => window.print()}
+              title="Print the analytics as they are shown"
+            >
+              <i className="fas fa-print" aria-hidden="true" />
+              <span>Print</span>
+            </button>
+          )}
           <button
             type="button"
             className={`pms-export-btn ${!isLightMode ? 'dark' : ''}`}
@@ -530,7 +542,9 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
         };
 
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div id="analytics-print-area" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <p className="analytics-print-only">Rock View Beach Resort. Analytics for {monthNameFull}.</p>
+
             {/* MONTH SELECTOR & COMPARISON HEADER ROW */}
             <div className="pms-analytics-header">
               <div className="pms-analytics-month-nav">

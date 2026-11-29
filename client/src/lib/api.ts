@@ -148,7 +148,7 @@ export function invalidateFrontDeskCache() {
   _frontDeskCache = null;
 }
 
-async function req<T = any>(path: string, { method = 'GET', body, slowWrite = false, timeoutMs }: { method?: string; body?: any; slowWrite?: boolean; timeoutMs?: number } = {}): Promise<T> {
+async function req<T = any>(path: string, { method = 'GET', body, slowWrite = false, timeoutMs, raw = false }: { method?: string; body?: any; slowWrite?: boolean; timeoutMs?: number; raw?: boolean } = {}): Promise<T> {
   if (backendApiAvailable === false && Date.now() - lastBackendCheck < BACKEND_COOLDOWN_MS) {
     throw new ApiError(503, 'Backend temporarily unavailable — routing to Supabase', undefined, true);
   }
@@ -260,7 +260,20 @@ async function req<T = any>(path: string, { method = 'GET', body, slowWrite = fa
     return null as T;
   }
 
+  if (raw) return res as unknown as T;
+
   return res.json() as Promise<T>;
+}
+
+function saveBlobAsFile(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function packRoomPayload(body: any, existingRoom?: any) {
@@ -1319,9 +1332,11 @@ export const api = {
       bookings: [],
     };
   },
-  exportAnalyticsCSV: () => {
-    const url = API_BASE ? `${API_BASE}/api/analytics/export` : '/api/analytics/export';
-    window.open(url, '_blank');
+  exportAnalyticsCSV: async () => {
+    const res = await req<Response>('/analytics/export', { raw: true });
+    const blob = await res.blob();
+    const match = /filename="([^"]+)"/i.exec(res.headers.get('content-disposition') || '');
+    saveBlobAsFile(blob, match?.[1] || 'jd_beach_house_analytics_report.csv');
   },
 
   // Staff escalations to the recovery desk; the server saves the case and the audit entry

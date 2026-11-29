@@ -6,7 +6,8 @@ import { redis } from '../lib/redis.js';
 
 const r = Router();
 
-r.get('/analytics/overview', authenticate, requireAdminSecurityBlock, asyncH(async (req, res) => {
+// Each admin analytics route also needs requireAdmin, since requireAdminSecurityBlock admits accounting.
+r.get('/analytics/overview', authenticate, requireAdmin, requireAdminSecurityBlock, asyncH(async (req, res) => {
   const cacheKey = 'analytics:overview';
   const cached = await redis.get(cacheKey);
   if (cached) {
@@ -395,7 +396,7 @@ async function computeFullDivePayload(range, client = admin) {
 }
 
 // Full-Dive Analytics RPC Endpoint (Cached with 60s TTL)
-r.get('/analytics/full-dive', authenticate, requireAdminSecurityBlock, asyncH(async (req, res) => {
+r.get('/analytics/full-dive', authenticate, requireAdmin, requireAdminSecurityBlock, asyncH(async (req, res) => {
   const range = String(req.query.range || '30d');
   const cacheKey = `analytics:full_dive:${range}`;
   const cached = await redis.get(cacheKey);
@@ -422,7 +423,7 @@ r.post('/analytics/cache/purge', authenticate, requireAdmin, asyncH(async (_req,
 }));
 
 // Performance & Cache Inspection Endpoint
-r.get('/analytics/inspect', authenticate, requireAdminSecurityBlock, asyncH(async (_req, res) => {
+r.get('/analytics/inspect', authenticate, requireAdmin, requireAdminSecurityBlock, asyncH(async (_req, res) => {
   const t0 = Date.now();
   const ping = await redis.ping();
   const ovCached = Boolean(await redis.get('analytics:overview'));
@@ -463,7 +464,7 @@ r.get('/analytics/inspect', authenticate, requireAdminSecurityBlock, asyncH(asyn
 }));
 
 // Performance Optimization & Cache Pre-Warming Endpoint
-r.post('/analytics/optimize', authenticate, requireAdminSecurityBlock, asyncH(async (_req, res) => {
+r.post('/analytics/optimize', authenticate, requireAdmin, requireAdminSecurityBlock, asyncH(async (_req, res) => {
   const t0 = Date.now();
 
   // 1. Purge stale/fragmented keys
@@ -485,7 +486,7 @@ r.post('/analytics/optimize', authenticate, requireAdminSecurityBlock, asyncH(as
 }));
 
 // Export Analytics Report CSV (Derived from live Supabase tables)
-r.get('/analytics/export', authenticate, requireAdminSecurityBlock, asyncH(async (_req, res) => {
+r.get('/analytics/export', authenticate, requireAdmin, requireAdminSecurityBlock, asyncH(async (_req, res) => {
   const client = await getSystemAdminClient();
   const [roomsRes, resRes, ordersRes] = await Promise.all([
     client.from('rooms').select('id, name, units, rate_php').eq('is_active', true),
@@ -533,7 +534,7 @@ r.get('/analytics/export', authenticate, requireAdminSecurityBlock, asyncH(async
 }));
 
 // Server-Sent Events stream for real-time dashboard analytics
-r.get('/analytics/stream', bearerFromQuery, authenticate, requireAdminSecurityBlock, (req, res) => {
+r.get('/analytics/stream', bearerFromQuery, authenticate, requireAdmin, requireAdminSecurityBlock, (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');

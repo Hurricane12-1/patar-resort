@@ -1,0 +1,70 @@
+/* Admin dashboard and analytics: the toolbar, and the printed layout of #analytics-print-area. */
+
+.analytics-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.analytics-print-only {
+  display: none;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  #analytics-print-area,
+  #analytics-print-area * {
+    visibility: visible !important;
+  }
+
+  #analytics-print-area {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #analytics-print-area *,
+  #analytics-print-area *::before,
+  #analytics-print-area *::after {
+    color: #0f172a !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  #analytics-print-area .panel,
+  #analytics-print-area .panel-card,
+  #analytics-print-area [class*='pms-analytics-card'],
+  #analytics-print-area [class*='pms-forecast'] {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  #analytics-print-area button,
+  #analytics-print-area select,
+  #analytics-print-area input,
+  .analytics-no-print {
+    display: none !important;
+  }
+
+  .analytics-print-only {
+    display: block !important;
+    margin: 0 0 12px;
+    font-size: 12pt;
+    font-weight: 700;
+  }
+
+  @page {
+    margin: 1cm;
+  }
+}

@@ -1,6 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { AreaLineChart, Sparkline } from '../../components/Charts';
 import { getManilaTodayISO, addDaysISO } from '../../lib/offeringSpecs';
+import { api } from '../../lib/api.ts';
+import '../../styles/analytics-views.css';
 
 export interface OverviewViewProps {
   roomsList: any[];
@@ -284,8 +286,45 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const secondHalfBookings = salesData.slice(halfPoint).reduce((s: number, d: any) => s + d.value, 0);
   const bookingsGrowthPct = firstHalfBookings > 0 ? Math.round(((secondHalfBookings - firstHalfBookings) / firstHalfBookings) * 100) : (monthBookingsCount > 0 ? 100 : 0);
 
+  const [printYear, printMonth] = selectedYearMonth.split('-').map(Number);
+  const printMonthLabel = new Date(printYear, printMonth - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const printedOn = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+
+  const downloadSpreadsheet = async () => {
+    try {
+      await api.exportAnalyticsCSV();
+    } catch {
+      toast('The spreadsheet could not be downloaded. Try again in a moment.', true);
+    }
+  };
+
   return (
-    <>
+    <div id="analytics-print-area">
+      <p className="analytics-print-only">
+        Rock View Beach Resort. Dashboard and analytics for {printMonthLabel}. Printed {printedOn}.
+      </p>
+
+      <div className="analytics-toolbar analytics-no-print">
+        <button
+          type="button"
+          className="btn btn-sky btn-sm"
+          onClick={downloadSpreadsheet}
+          title="Totals from every booking that was not cancelled"
+        >
+          <i className="fas fa-file-arrow-down" aria-hidden="true" />
+          <span>Download spreadsheet</span>
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={() => window.print()}
+          title="Print the dashboard as it is shown"
+        >
+          <i className="fas fa-print" aria-hidden="true" />
+          <span>Print</span>
+        </button>
+      </div>
+
       {/* ROW 1: SALES OVERVIEW (LEFT) + 3 STACKED KPI CARDS (RIGHT) */}
       <div className="admin-grid-split-2" style={{ marginBottom: 20 }}>
         {/* LEFT: SALES OVERVIEW CARD */}
@@ -1149,6 +1188,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 };
