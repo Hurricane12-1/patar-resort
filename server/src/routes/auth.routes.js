@@ -14,12 +14,19 @@ import { devOtpPreview } from '../lib/otpPreview.js';
 import { checkBruteForceLockout, recordFailedAttempt, recordSuccessfulAttempt } from '../middleware/bruteForceGuard.js';
 import { hashPassword, verifyPassword } from '../lib/passwords.js';
 import { saveCustomer, findCustomerByEmail } from '../lib/customerStore.js';
+import { authSendGuard, enforceSendLimit } from '../lib/authSendGuard.js';
+import { findAccountByEmail, hasAccount } from '../lib/accountLookup.js';
+import { requestRecoveryCode } from '../lib/recoveryRequest.js';
 
 // Modular Authentication Services (Separated Client & Administrator Modules)
 import { handleAdminLogin } from '../modules/admin-auth/index.js';
 import { handleClientLogin, handleGoogleAuth, handleFacebookAuth } from '../modules/client-auth/index.js';
 
 const r = Router();
+
+const EMAIL_SHAPE = /^[^\s@,;()<>]+@[^\s@,;()<>]+\.[^\s@,;()<>]+$/;
+const OTP_MAX_WRONG_CODES = 5;
+const OTP_WRONG_CODE_WINDOW_SECONDS = 15 * 60;
 
 /**
  * ============================================================================
@@ -60,10 +67,13 @@ r.post('/auth/client/facebook', handleFacebookAuth);
 r.post('/auth/otp/send', asyncH(async (req, res) => {
   const { email, name } = req.body || {};
   const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanName = String(name || '').trim().slice(0, 80);
 
-  if (!cleanEmail || !cleanEmail.includes('@')) {
+  if (!cleanEmail || cleanEmail.length > 254 || !EMAIL_SHAPE.test(cleanEmail)) {
     throw new ApiError(400, 'Valid Gmail or email address is required.');
   }
+  enforceSendLimit(req, res, { kind: 'login-code', email: cleanEmail });
+  await redis.del(`otp_fail:${cleanEmail}`);
 
   // 1. If Supabase is reachable, attempt to dispatch OTP via Supabase Auth
   let supabaseDispatched = false;
@@ -85,7 +95,7 @@ r.post('/auth/otp/send', asyncH(async (req, res) => {
   await redis.set(cacheKey, {
     code,
     email: cleanEmail,
-    name: name || cleanEmail.split('@')[0],
+    name: cleanName || cleanEmail.split('@')[0],
     attempts: 0,
     createdAt: Date.now(),
   }, ttlSeconds);
@@ -94,7 +104,7 @@ r.post('/auth/otp/send', asyncH(async (req, res) => {
   sendSignup2FAOTP({
     to: cleanEmail,
     code,
-    name: name || 'Valued Resident',
+    name: cleanName || 'Valued Resident',
     provider: 'gmail',
   }).catch((err) => console.warn('[OTP Mailer Notice]:', err.message));
 
@@ -115,6 +125,16 @@ r.post('/auth/otp/verify', asyncH(async (req, res) => {
 
   if (!cleanEmail || !cleanCode) {
     throw new ApiError(400, 'Email address and 6-digit OTP code are required.');
+  }
+
+  const lockout = checkBruteForceLockout(req.ip, cleanEmail);
+  if (lockout.locked) {
+    throw new ApiError(429, `Too many wrong codes. Try again in ${Math.ceil(lockout.remainingSeconds / 60)} minutes.`);
+  }
+  const failKey = `otp_fail:${cleanEmail}`;
+  const wrongSoFar = (await redis.get(failKey))?.count || 0;
+  if (wrongSoFar >= OTP_MAX_WRONG_CODES) {
+    throw new ApiError(429, 'Too many wrong codes. Ask for a new code.');
   }
 
   // 1. Try Supabase Auth verifyOtp if live
@@ -153,9 +173,15 @@ r.post('/auth/otp/verify', asyncH(async (req, res) => {
   }
 
   if (!verified) {
+    await recordFailedAttempt(req.ip, cleanEmail, req);
+    await redis.set(failKey, { count: wrongSoFar + 1 }, OTP_WRONG_CODE_WINDOW_SECONDS);
+    // Five wrong guesses retire the code; a new one needs a new, rate-limited request.
+    if (wrongSoFar + 1 >= OTP_MAX_WRONG_CODES) await redis.del(cacheKey);
     throw new ApiError(400, 'Invalid or expired 6-digit OTP verification code. Please check your Gmail or request a new code.');
   }
 
+  recordSuccessfulAttempt(req.ip, cleanEmail);
+  await redis.del(failKey);
   await redis.del(cacheKey);
 
   // 3. Resolve Customer Profile & Session
@@ -243,26 +269,25 @@ r.post('/auth/register', asyncH(async (req, res) => {
   const fullName = [cleanFirst, cleanLast].filter(Boolean).join(' ');
   const normPhone = phone ? String(phone).replace(/\D/g, '').slice(0, 11) : '';
 
-  if (!cleanEmail || !cleanEmail.includes('@')) {
+  if (!cleanEmail || cleanEmail.length > 254 || !EMAIL_SHAPE.test(cleanEmail)) {
     throw new ApiError(400, 'Valid email address is required.');
   }
-  if (!password || password.length < 8) {
-    throw new ApiError(400, 'Password must be at least 8 characters.');
+  if (!password || password.length < 8 || password.length > 128) {
+    throw new ApiError(400, 'Password must be 8 to 128 characters.');
   }
   if (!normPhone || normPhone.length !== 11 || !normPhone.startsWith('09')) {
     throw new ApiError(400, 'Philippine mobile phone must be 11 digits starting with 09 (e.g. 09171234567).');
   }
+  enforceSendLimit(req, res, { kind: 'register', email: cleanEmail });
 
-  // 1. Resolve or generate user ID
+  // Whoever calls this has not proven they own the address, so an existing account is never reused or
+  // overwritten here. Reusing it would hand over its password and a sign-in token.
+  if (hasAccount(await findAccountByEmail(cleanEmail))) {
+    throw new ApiError(409, 'An account with this email address already exists. Please sign in or use Account Recovery.', { code: 'ACCOUNT_EXISTS' });
+  }
+
+  // 1. Generate user ID
   let userId = crypto.randomUUID();
-  try {
-    const { data: existingCust } = await admin
-      .from('customers')
-      .select('id')
-      .ilike('email', cleanEmail)
-      .maybeSingle();
-    if (existingCust?.id) userId = existingCust.id;
-  } catch {}
 
   // 2. Try Supabase Auth creation if admin service role is active
   try {
@@ -432,6 +457,7 @@ r.post('/auth/logout', asyncH(async (req, res) => {
  * Checks whether an email address or 11-digit mobile number is already registered.
  */
 r.post('/auth/check-duplicate', asyncH(async (req, res) => {
+  enforceSendLimit(req, res, { kind: 'lookup' });
   const { email, phone } = req.body || {};
   const cleanEmail = (email || '').trim().toLowerCase();
   const cleanPhone = phone ? String(phone).replace(/\D/g, '').replace(/^63(?=\d{10})/, '0').slice(0, 11) : '';
@@ -482,6 +508,7 @@ r.post('/auth/signup/initiate',
     if (!cleanFirst || !cleanLast) {
       throw new ApiError(400, 'Name is strictly required: First name and last name must be provided to create a client account.');
     }
+    enforceSendLimit(req, res, { kind: 'signup', email: cleanEmail });
 
     const fullName = [cleanFirst, cleanMiddle, cleanLast].filter(Boolean).join(' ');
     const normPhone = phone ? String(phone).replace(/\D/g, '').replace(/^63(?=\d{10})/, '0').slice(0, 11) : '';
@@ -670,8 +697,9 @@ r.post('/auth/signup/initiate',
       console.warn(`[Nodemailer Warning] Could not send Signup 2FA OTP to ${cleanEmail}:`, err.message);
     });
 
-    // 5. Dispatch SMS ping if guest provided a mobile number
-    if (phone) {
+    // 5. Text the code too, unless this phone was already texted too often (the email still goes out)
+    const textSent = Boolean(normPhone) && authSendGuard.consumePhone({ phone: normPhone }).allowed;
+    if (textSent) {
       pingSMS({
         profileId: 'client-signup',
         toPhone: phone,
@@ -679,17 +707,15 @@ r.post('/auth/signup/initiate',
       }).catch(() => {});
     }
 
-    const isDev = process.env.NODE_ENV !== 'production';
-
     return res.json({
       success: true,
-      message: phone
+      message: textSent
         ? `2FA confirmation code dispatched to your Gmail (${cleanEmail}) and mobile phone. You have 1 minute to confirm.`
         : `2FA confirmation code dispatched to your Gmail (${cleanEmail}). You have 1 minute to confirm.`,
       email: cleanEmail,
       provider,
       expires_in_seconds: 60,
-      channel: phone ? 'email_and_sms' : 'email',
+      channel: textSent ? 'email_and_sms' : 'email',
       ...devOtpPreview(code),
     });
   }));
@@ -913,6 +939,7 @@ r.post('/auth/signup/resend-2fa',
     if (!record) {
       throw new ApiError(400, 'No active sign-up found. The 1-minute confirmation window has expired. Try Again, please make sure you confirm.');
     }
+    enforceSendLimit(req, res, { kind: 'signup', email: cleanEmail });
 
     const newCode = crypto.randomInt(100000, 999999).toString();
     const ttlSeconds = 60;
@@ -930,15 +957,13 @@ r.post('/auth/signup/resend-2fa',
       provider: record.profile?.provider || 'email',
     }).catch(() => {});
 
-    if (record.profile?.phone) {
+    if (record.profile?.phone && authSendGuard.consumePhone({ phone: record.profile.phone }).allowed) {
       pingSMS({
         profileId: 'client-signup',
         toPhone: record.profile.phone,
         body: `Rock View Beach Resort: Your new 2FA confirmation code is ${newCode}. Valid for 1 minute.`,
       }).catch(() => {});
     }
-
-    const isDev = process.env.NODE_ENV !== 'production';
 
     return res.json({
       success: true,
@@ -957,6 +982,7 @@ r.post('/auth/signup/resend-2fa',
 r.post('/auth/signup/expire-unconfirmed',
   validateJoi(joiSchemas.expireSignup),
   asyncH(async (req, res) => {
+    enforceSendLimit(req, res, { kind: 'expire' });
     const email = req.body.email.trim().toLowerCase();
     const cacheKey = `signup_2fa:${email}`;
     const pending = await redis.get(cacheKey);
@@ -986,10 +1012,12 @@ r.post('/auth/signup/expire-unconfirmed',
 
     await redis.del(cacheKey);
 
-    // Send cancellation email notifying user of 1-minute expiration
-    sendSignupExpiredEmail({ to: email, name }).catch((err) => {
-      console.warn('[Mailer Warning] Could not send expired email:', err.message);
-    });
+    // Only an address that really had a pending sign-up gets the notice, so this cannot be used to mail strangers.
+    if (pending || (userId && !userId.startsWith('pending_'))) {
+      sendSignupExpiredEmail({ to: email, name }).catch((err) => {
+        console.warn('[Mailer Warning] Could not send expired email:', err.message);
+      });
+    }
 
     return res.json({
       success: true,
@@ -999,97 +1027,37 @@ r.post('/auth/signup/expire-unconfirmed',
   }));
 
 
+async function findRecoveryAccount(email) {
+  const found = await findAccountByEmail(email);
+  if (!hasAccount(found)) return null;
+  const { authUser, employee, profile, customer, local } = found;
+  return {
+    userId: authUser?.id || employee?.auth_user_id || profile?.id || customer?.id || local?.id || null,
+    email: (employee?.email || email).toLowerCase(),
+    name: employee?.full_name || profile?.full_name || authUser?.user_metadata?.full_name || customer?.full_name || 'Guest',
+    phone: employee?.phone || profile?.phone || authUser?.user_metadata?.phone || customer?.phone || null,
+  };
+}
+
 /**
  * Step 1: Initiate Account Recovery
- * Generates a 6-digit OTP code, stores it in Redis/in-memory cache (15 min TTL),
- * dispatches email OTP via Nodemailer (Google/SMTP), and sends SMS ping.
+ * Emails a 6-digit code (15 minute life) to an address that has an account. The reply is the same for
+ * every address, and the number of requests per address and per visitor is limited.
  */
 r.post('/auth/forgot-password',
   validateJoi(joiSchemas.forgotPassword),
   asyncH(async (req, res) => {
-    const email = req.body.email.trim().toLowerCase();
-
-    // Look up user in Supabase auth users
-    let targetUser = null;
-    let targetProfile = null;
-    let targetEmail = email;
-
-    try {
-      const { data: usersData, error: usersErr } = await admin.auth.admin.listUsers();
-      if (!usersErr && usersData?.users) {
-        targetUser = usersData.users.find((u) => u.email?.toLowerCase() === email);
-      }
-    } catch {}
-
-    // Check employee_accounts for staff/admin email or employee_id
-    try {
-      const { data: emp } = await admin.from('employee_accounts')
-        .select('*')
-        .or(`email.ilike.${email},employee_id.ilike.${email}`)
-        .single();
-      if (emp) {
-        if (!targetUser && emp.auth_user_id) {
-          try {
-            const { data: u } = await admin.auth.admin.getUserById(emp.auth_user_id);
-            if (u?.user) targetUser = u.user;
-          } catch {}
-        }
-        targetProfile = emp;
-        if (emp.email) targetEmail = emp.email.toLowerCase();
-      }
-    } catch {}
-
-    // Also look up profile in profiles table
-    try {
-      if (targetUser && !targetProfile) {
-        const { data: p } = await admin.from('profiles').select('*').eq('id', targetUser.id).single();
-        if (p) targetProfile = p;
-      }
-    } catch {}
-
-    // Generate secure 6-digit verification code
-    const code = crypto.randomInt(100000, 999999).toString();
-    const cacheKey = `recovery:${targetEmail}`;
-
-    // Store in Redis / in-memory cache with 900s (15 min) TTL
-    await redis.set(cacheKey, {
-      code,
-      userId: targetUser?.id || null,
-      email: targetEmail,
-      attempts: 0,
-      createdAt: Date.now(),
-    }, 900);
-
-    const guestName = targetProfile?.full_name || targetUser?.user_metadata?.full_name || 'Valued User';
-
-    // 1. Dispatch Email OTP via Nodemailer (Google Mail / SMTP)
-    sendRecoveryOTP({
-      to: targetEmail,
-      code,
-      name: guestName,
-    }).catch((err) => {
-      console.warn(`[Nodemailer Warning] Could not send OTP to ${targetEmail}:`, err.message);
+    const reply = await requestRecoveryCode({ email: req.body.email }, {
+      enforce: (args) => enforceSendLimit(req, res, args),
+      findAccount: findRecoveryAccount,
+      newCode: () => crypto.randomInt(100000, 999999).toString(),
+      saveCode: (key, value, ttlSeconds) => redis.set(key, value, ttlSeconds),
+      sendEmail: sendRecoveryOTP,
+      allowSms: (phone) => authSendGuard.consumePhone({ phone }).allowed,
+      sendSms: pingSMS,
+      now: Date.now,
     });
-
-    // 2. Dispatch SMS ping if target has a registered mobile number
-    const targetPhone = targetProfile?.phone || targetUser?.user_metadata?.phone;
-    if (targetPhone) {
-      pingSMS({
-        profileId: targetUser?.id || 'guest',
-        toPhone: targetPhone,
-        body: `Rock View Beach Resort: Your account recovery verification code is ${code}. Valid for 15 minutes. Never share this code.`,
-      }).catch(() => {});
-    }
-
-    return res.json({
-      success: true,
-      message: targetPhone
-        ? `Recovery code dispatched to your email (${email}) and phone (${targetPhone.slice(0, 4)}***${targetPhone.slice(-2)}).`
-        : `Recovery code dispatched to your email (${email}).`,
-      expires_in_seconds: 900,
-      channel: targetPhone ? 'email_and_sms' : 'email',
-      ...devOtpPreview(code),
-    });
+    return res.json(reply);
   }));
 
 /**

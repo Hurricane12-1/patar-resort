@@ -1127,6 +1127,9 @@ export function AuthProvider({ children }) {
           return await customerSignIn(cleanEmail, password);
         }
       } catch (regErr: any) {
+        if (regErr?.status === 409 || regErr?.status === 429) {
+          return { data: null, error: new Error(regErr.message) };
+        }
         console.warn('[Direct Register Fallback]:', regErr?.message);
       }
 

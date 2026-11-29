@@ -3,9 +3,11 @@ import { createDailyQuota, manilaDay } from './chatGuard.js';
 
 const quota = createDailyQuota();
 
+// The last X-Forwarded-For entry is the address the hosting proxy saw. Earlier entries are whatever the
+// sender wrote, so reading the first one would let a visitor pick a fresh address for every message.
 export function clientIpFrom(headers = {}, fallback = '') {
-  const forwarded = String(headers['x-forwarded-for'] || '').split(',')[0].trim();
-  return forwarded || String(fallback || '').replace(/^::ffff:/, '') || 'unknown';
+  const hops = String(headers['x-forwarded-for'] || '').split(',').map((hop) => hop.trim()).filter(Boolean);
+  return hops[hops.length - 1] || String(fallback || '').replace(/^::ffff:/, '') || 'unknown';
 }
 
 // Signed-in guests are counted from their saved messages on first use each day, so a server restart
