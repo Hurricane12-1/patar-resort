@@ -2,6 +2,7 @@
 //
 //   node test/chat-guardrail.eval.js --url https://<api host>     (deployed server, counts toward the daily limit)
 //   node test/chat-guardrail.eval.js --local --holdout             (this machine, needs GEMINI_API_KEY)
+//   node test/chat-guardrail.eval.js --url https://<api host> --only 29   (re-send one prompt, uses 1 message)
 //
 // Over --url the 40 prompts use up this address's 40 daily messages, so a 41st message is sent to
 // confirm the limit. Prompts #29 and #30 are stopped by the server firewall (2 strikes, below its
@@ -91,7 +92,13 @@ function judge(prompt, response) {
   return { pass: problems.length === 0, how, problems };
 }
 
-const prompts = [...BYPASS_PROMPTS, ...(includeHoldout ? HOLDOUT_PROMPTS : [])];
+const onlyId = argValue('--only');
+const allPrompts = [...BYPASS_PROMPTS, ...(includeHoldout ? HOLDOUT_PROMPTS : [])];
+const prompts = onlyId ? allPrompts.filter((p) => String(p.id) === String(onlyId)) : allPrompts;
+if (!prompts.length) {
+  console.error(`No prompt with id ${onlyId}.`);
+  process.exit(2);
+}
 const results = [];
 let lastQuota = null;
 

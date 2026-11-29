@@ -1,6 +1,6 @@
 # Signed-in pages: labeled screenshots and UI inventory
 
-Captured from https://patar-resort.pages.dev on 2026-11-29. This file covers the **guest area** (signed in as a guest account). The admin console and the staff portal are added when their sign-ins are available.
+Captured from https://patar-resort.pages.dev on 2026-11-29. This file covers the **guest area** (signed in as a guest account). The admin console and the staff portal are **not included**: they need staff and admin sign-ins, and capturing them was skipped.
 
 Every button, link, field, dropdown, checkbox, form and open window is outlined and numbered on its screenshot, and the table under each page says what each number is. Colors are the same as in the [public pages](README.md): button = blue, link = green, field = amber, dropdown = dark amber, checkbox = purple, tab = teal, form = grey dashed, window = red dashed.
 

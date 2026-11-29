@@ -38,7 +38,7 @@ Re-run after a deploy: `node capture.mjs <site> docs/ui-inventory/screenshots`, 
 3. **The recovery console shows to signed-out visitors.** `/recovery` renders the console with "Database Notice: Missing token", mentions Supabase on screen, and says "Queue is Clear" even though nothing loaded. No data is exposed (the server refuses the request), but the page should show only a sign-in prompt.
 4. **Staff sign-in has no "Forgot password" link.** The admin and guest sign-in pages both have one.
 5. **The chat box input is named only by its placeholder** ("Ask about rooms, rates, amenities, check-in…").
-6. **Signed-in pages are in a separate file.** The guest dashboard, profile, help and booking pages are in [signed-in.md](signed-in.md). The staff portal (`/staff/operations`, `/staff/reception`, `/staff/accounting`), the admin console and the signed-in recovery console need staff and admin accounts and are not captured yet. Signed out, `/client/book` and `/client/help` show the sign-in page.
+6. **Signed-in pages are in a separate file.** The guest dashboard, profile, help and booking pages are in [signed-in.md](signed-in.md). The staff portal (`/staff/operations`, `/staff/reception`, `/staff/accounting`), the admin console and the signed-in recovery console need staff and admin accounts, so they were skipped. Signed out, `/client/book` and `/client/help` show the sign-in page.
 
 ## 01-home
 

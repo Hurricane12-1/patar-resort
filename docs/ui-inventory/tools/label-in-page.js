@@ -1,6 +1,8 @@
 // Labels the controls on a signed-in page. Paste into a browser console, then call
 // __uiLabel({ scale: 1.8, names: ['guest first name'], mask: ['.css-selector'] }) and screenshot the viewport.
 // Overlays are position:fixed, so call it again after every scroll; numbers stay stable while the page is unchanged.
+// Wait about a second after the call before taking the screenshot: the blur is a CSS filter, and a capture taken
+// straight away can still show the text inside filled-in fields.
 // Emails, phone numbers (except the resort's own), IP addresses, table cells, avatars, filled-in text fields and any
 // text containing a name in `names` are blurred and scrubbed from the labels, because the screenshots are committed.
 // Runs of 4+ identical controls (row buttons, calendar cells) are drawn once and marked "repeats xN".
