@@ -289,6 +289,48 @@
   cursor: wait;
 }
 
+/* ── Text buttons and field hints ── */
+.sl-forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -10px;
+}
+
+.sl-linkbtn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: .78rem;
+  font-weight: 600;
+  color: #38BDF8;
+  cursor: pointer;
+  transition: color .2s ease;
+}
+
+.sl-linkbtn:hover {
+  color: #7DD3FC;
+  text-decoration: underline;
+}
+
+.sl-linkbtn:focus-visible {
+  outline: 2px solid #22c3ee;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.sl-linkbtn--center {
+  align-self: center;
+}
+
+.sl-field__hint {
+  font-size: .72rem;
+  color: rgba(232, 238, 247, 0.6);
+}
+
 /* ── Cross-navigation footer ── */
 .sl-footnav {
   margin-top: 22px;

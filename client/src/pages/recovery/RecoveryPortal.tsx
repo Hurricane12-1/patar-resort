@@ -8,6 +8,12 @@ import { toast } from '../../components/Toasts.tsx';
 import { money, fmtDate } from '../../lib/format.ts';
 import { ResortSpinner } from '../../components/LoadingAnimations.tsx';
 
+function queueErrorText(raw?: string): string {
+  return /token|unauthori[sz]ed|forbidden|expired|sign.?in/i.test(raw || '')
+    ? 'Your sign-in has ended. Sign in again to see the queue.'
+    : 'The queue could not be loaded. Try again in a moment.';
+}
+
 export default function RecoveryPortal() {
   const [searchParams] = useSearchParams();
   const filterRef = searchParams.get('ref');
@@ -23,6 +29,7 @@ export default function RecoveryPortal() {
   const [auditEvents, setAuditEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [casesFailed, setCasesFailed] = useState(false);
 
   // Selected Booking for State Transition
   const [selectedBooking, setSelectedBooking] = useState<any | null>(null);
@@ -32,13 +39,15 @@ export default function RecoveryPortal() {
   const fetchLiveRecoveryData = async () => {
     setLoading(true);
     setErrorMsg(null);
+    setCasesFailed(false);
     try {
       const data = await api.escalationCases();
       setDisputedBookings(data.cases || []);
       setAuditEvents(data.events || []);
-      if (data.events_error) setErrorMsg(`Audit trail unavailable: ${data.events_error}`);
+      if (data.events_error) setErrorMsg('The audit log could not be loaded. The reservation list loaded normally.');
     } catch (err: any) {
-      setErrorMsg(err.message || 'Could not load recovery cases.');
+      setErrorMsg(queueErrorText(err?.message));
+      setCasesFailed(true);
     } finally {
       setLoading(false);
     }
@@ -152,17 +161,6 @@ export default function RecoveryPortal() {
                 }}>
                   🟢 Logged In
                 </span>
-                <span style={{
-                  fontSize: '.65rem',
-                  fontWeight: 700,
-                  padding: '2px 8px',
-                  borderRadius: 12,
-                  background: 'rgba(56, 189, 248, 0.2)',
-                  border: '1px solid rgba(56, 189, 248, 0.4)',
-                  color: '#BAE6FD',
-                }}>
-                  Namespace: /recovery
-                </span>
               </div>
               <h3 className="serif" style={{ fontSize: '1.35rem', color: '#FFFFFF', margin: '4px 0 2px' }}>
                 {activeProfile?.full_name || activeProfile?.username || activeProfile?.email || 'Authenticated User'}
@@ -265,7 +263,7 @@ export default function RecoveryPortal() {
             Incident Triage & Rapid Intervention
           </h2>
           <p style={{ color: '#E2E8F0', fontSize: '.88rem', margin: 0, maxWidth: 640, lineHeight: 1.5 }}>
-            Direct live database queue for disputed, flagged, or cancelled reservations in Supabase.
+            Reservations that guests disputed, or that staff flagged or cancelled, wait here for a decision.
           </p>
         </div>
 
@@ -339,9 +337,43 @@ export default function RecoveryPortal() {
 
       {/* Error Banner */}
       {errorMsg && (
-        <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid #EF4444', color: '#FCA5A5', padding: '12px 16px', borderRadius: 10, marginBottom: 16 }}>
-          <i className="fas fa-triangle-exclamation" style={{ marginRight: 8 }} />
-          Database Notice: {errorMsg}
+        <div
+          role="alert"
+          style={{
+            background: 'rgba(239, 68, 68, 0.15)',
+            border: '1px solid #EF4444',
+            color: '#FCA5A5',
+            padding: '12px 16px',
+            borderRadius: 10,
+            marginBottom: 16,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
+        >
+          <span>
+            <i className="fas fa-triangle-exclamation" style={{ marginRight: 8 }} aria-hidden="true" />
+            {errorMsg}
+          </span>
+          <button
+            type="button"
+            onClick={fetchLiveRecoveryData}
+            disabled={loading}
+            style={{
+              padding: '6px 14px',
+              borderRadius: 8,
+              border: '1px solid rgba(252, 165, 165, 0.6)',
+              background: 'transparent',
+              color: '#FCA5A5',
+              fontSize: '.78rem',
+              fontWeight: 700,
+              cursor: loading ? 'wait' : 'pointer',
+            }}
+          >
+            Try again
+          </button>
         </div>
       )}
 
@@ -359,20 +391,22 @@ export default function RecoveryPortal() {
               />
             </div>
           ) : disputedBookings.length === 0 ? (
-            <div style={{
-              background: 'rgba(15, 23, 42, 0.6)',
-              border: '1px dashed rgba(255, 255, 255, 0.15)',
-              borderRadius: 14,
-              padding: '48px 24px',
-              textAlign: 'center',
-              color: '#94A3B8',
-            }}>
-              <i className="fas fa-check-double" style={{ fontSize: '2.4rem', color: '#10B981', marginBottom: 12 }} />
-              <h4 style={{ color: '#FFFFFF', margin: '0 0 6px', fontSize: '1.2rem' }}>Queue is Clear</h4>
-              <p style={{ margin: 0, fontSize: '.88rem' }}>
-                No flagged, disputed, or cancelled reservations currently require intervention in the database.
-              </p>
-            </div>
+            casesFailed ? null : (
+              <div style={{
+                background: 'rgba(15, 23, 42, 0.6)',
+                border: '1px dashed rgba(255, 255, 255, 0.15)',
+                borderRadius: 14,
+                padding: '48px 24px',
+                textAlign: 'center',
+                color: '#94A3B8',
+              }}>
+                <i className="fas fa-check-double" style={{ fontSize: '2.4rem', color: '#10B981', marginBottom: 12 }} />
+                <h4 style={{ color: '#FFFFFF', margin: '0 0 6px', fontSize: '1.2rem' }}>Queue is Clear</h4>
+                <p style={{ margin: 0, fontSize: '.88rem' }}>
+                  No flagged, disputed, or cancelled reservations need a decision right now.
+                </p>
+              </div>
+            )
           ) : (
             <div style={{ display: 'grid', gap: 12 }}>
               {disputedBookings.map((item) => {
@@ -452,7 +486,7 @@ export default function RecoveryPortal() {
             Live Escalation Audit Log
           </h3>
           <p style={{ color: '#94A3B8', fontSize: '.84rem', marginBottom: 16 }}>
-            Every state handoff between /staff, /client, /recovery, and /admin is cryptographically recorded in Supabase table <code>audit_logs</code>.
+            Every handoff between the guest, staff, recovery, and admin areas is written to the audit log.
           </p>
 
           {auditEvents.length === 0 ? (
@@ -485,7 +519,7 @@ export default function RecoveryPortal() {
           <div className="modal" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <span className="label" style={{ color: '#F59E0B' }}>Supabase State Transition</span>
+                <span className="label" style={{ color: '#F59E0B' }}>Case decision</span>
                 <h3 className="serif" style={{ fontSize: '1.4rem', margin: '4px 0 0' }}>Intervene: {selectedBooking.id.slice(0, 8)}</h3>
               </div>
               <button

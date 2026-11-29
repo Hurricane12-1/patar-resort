@@ -1139,6 +1139,7 @@ export default function Chatbot() {
             <input
               ref={inputRef}
               value={text}
+              aria-label="Message for the resort concierge"
               disabled={limitReached}
               placeholder={limitReached ? 'Daily message limit reached' : 'Ask about rooms, rates, amenities, check-in…'}
               onChange={(e) => {

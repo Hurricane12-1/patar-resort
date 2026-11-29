@@ -57,17 +57,6 @@ export default function RecoveryLayout({ children }: RecoveryLayoutProps) {
                 <span style={{ fontSize: '.68rem', fontWeight: 800, letterSpacing: '.2em', color: '#F59E0B', textTransform: 'uppercase' }}>
                   SPECIALIZED RESOLUTION & RESTORATION
                 </span>
-                <span style={{
-                  fontSize: '.62rem',
-                  padding: '1px 6px',
-                  borderRadius: 4,
-                  background: 'rgba(245, 158, 11, 0.2)',
-                  border: '1px solid rgba(245, 158, 11, 0.4)',
-                  color: '#FDE68A',
-                  fontWeight: 700,
-                }}>
-                  /recovery
-                </span>
               </div>
               <h1 className="serif" style={{ fontSize: '1.22rem', margin: 0, color: '#FFFFFF', letterSpacing: '.03em' }}>
                 Incident & Escalation Portal

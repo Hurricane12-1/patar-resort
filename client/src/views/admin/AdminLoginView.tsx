@@ -68,29 +68,32 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
         <form onSubmit={handleAdminLogin} className="admin-login-form">
           <div>
-            <label className="admin-login-label">
+            <label className="admin-login-label" htmlFor="admin-login-username">
               Administrator Username or Email
             </label>
             <input
+              id="admin-login-username"
               type="text"
               required
+              autoComplete="username"
               value={adminEmail}
               onChange={(e) => setAdminEmail(e.target.value)}
-              placeholder="e.g. jjd001.administrator@rockview.ph"
               className="admin-login-input"
             />
           </div>
 
           <div>
-            <label className="admin-login-label">
+            <label className="admin-login-label" htmlFor="admin-login-password">
               Password
             </label>
             <input
+              id="admin-login-password"
               type="password"
               required
+              autoComplete="current-password"
               value={adminPass}
               onChange={(e) => setAdminPass(e.target.value)}
-              placeholder="••••••••"
+              placeholder="Enter your password"
               className="admin-login-input"
             />
           </div>
@@ -141,7 +144,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
               Operational Staff Member?{' '}
             </span>
             <a href="/staff/login" className="admin-login-staff-link">
-              Go to Staff Station Login (/staff/login) →
+              Go to the staff sign in
             </a>
           </div>
           <div>
