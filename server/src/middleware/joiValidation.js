@@ -136,8 +136,12 @@ export const joiSchemas = {
       'any.required': 'Account email is required',
     }),
     code: Joi.string().trim().length(6).required().messages({
-      'string.length': '2FA verification code must be exactly 6 digits',
-      'any.required': '2FA verification code is required',
+      'string.length': 'The confirmation code is 6 digits',
+      'any.required': 'The confirmation code is required',
+    }),
+    password: Joi.string().min(6).max(128).required().messages({
+      'string.min': 'Password must be at least 6 characters long',
+      'any.required': 'Password is required',
     }),
   }),
 

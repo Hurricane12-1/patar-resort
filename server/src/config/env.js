@@ -24,7 +24,7 @@ const getEnv = (k, fallback = '') => {
   return cleanVal(raw);
 };
 
-const isRender = Boolean(process.env.RENDER);
+export const isRender = Boolean(process.env.RENDER);
 
 const DEFAULT_SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im93aG9ka2h6bGR5Z2F2dXducWZnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkyNzg4NTMsImV4cCI6MjEwNDg1NDg1M30.NyRQYrpcROhnlfEXq83eqnAIYhegCZl_b08YV-G9J_c';
 const isRealKey = (val) => Boolean(val && typeof val === 'string' && val.length > 50 && !val.includes('demo-'));

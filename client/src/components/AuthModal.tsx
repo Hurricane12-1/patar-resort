@@ -35,7 +35,7 @@ export default function AuthModal() {
   const [signupName, setSignupName] = useState('');
   const [signupCode, setSignupCode] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
-  const [confirmationTimeLeft, setConfirmationTimeLeft] = useState(60); // 1-minute (60s) confirmation gate
+  const [confirmationTimeLeft, setConfirmationTimeLeft] = useState(600); // 10-minute confirmation window
   const [confirmationExpiredMsg, setConfirmationExpiredMsg] = useState('');
   const [latestOtpPreview, setLatestOtpPreview] = useState('');
 
@@ -51,7 +51,7 @@ export default function AuthModal() {
   const [recoveryCode, setRecoveryCode] = useState('');
   const [recoveryNewPassword, setRecoveryNewPassword] = useState('');
 
-  // 1-Minute Confirmation Countdown Timer
+  // 10-Minute Confirmation Countdown Timer
   useEffect(() => {
     if (mode !== '2fa') return;
     if (confirmationTimeLeft <= 0) return;
@@ -68,7 +68,7 @@ export default function AuthModal() {
     return () => clearInterval(timer);
   }, [mode, confirmationTimeLeft, signupEmail]);
 
-  // Handle 1-minute expiration: auto-remove unconfirmed account and notify user
+  // Handle the 10-minute expiry: clear the held sign-up and send the person back to the form
   async function handleConfirmationTimeout() {
     if (signupEmail) {
       try {
@@ -77,7 +77,7 @@ export default function AuthModal() {
     }
     setMode('up');
     setConfirmationExpiredMsg('Try Again, please make sure you confirm');
-    toast('⏱️ 1-Minute confirmation time expired! Unconfirmed account was removed. Try Again, please make sure you confirm.', true);
+    toast('⏱️ 10-minute confirmation time expired. Nothing was saved, so you can start again.', true);
   }
 
   // Handle manual cancel from 2FA: auto-remove unconfirmed account
@@ -288,9 +288,9 @@ export default function AuthModal() {
         }
         setMode('2fa');
         setSignupCode('');
-        setConfirmationTimeLeft(60); // 1-minute countdown
+        setConfirmationTimeLeft(600); // 10-minute countdown
         setResendCooldown(30);
-        toast(res.message || '2FA verification code dispatched! You have 1 minute to confirm.');
+        toast(res.message || 'Code sent. You have 10 minutes to confirm.');
       }
     } catch (err: any) {
       toast(err.message, true);
@@ -309,7 +309,7 @@ export default function AuthModal() {
 
     setBusy(true);
     try {
-      const res = await api.confirmSignup2FA(signupEmail, signupCode.trim());
+      const res = await api.confirmSignup2FA(signupEmail, signupCode.trim(), signupPassword);
       toast(res.message || 'Account verified and finalized! Logging you in…');
 
       // Automatically sign in the newly finalized client account
@@ -343,10 +343,10 @@ export default function AuthModal() {
       if (res?.otp_preview) {
         setLatestOtpPreview(res.otp_preview);
       }
-      setConfirmationTimeLeft(60); // Reset to full 1 minute on resend
+      setConfirmationTimeLeft(600); // Reset to the full 10 minutes on resend
       setResendCooldown(30);
       setConfirmationExpiredMsg('');
-      toast(res.message || 'New 2FA confirmation code dispatched! You have 1 minute to confirm.');
+      toast(res.message || 'A new code was sent. You have 10 minutes to confirm.');
     } catch (err: any) {
       toast(err.message, true);
     } finally {
@@ -678,7 +678,7 @@ export default function AuthModal() {
                 </div>
               )}
 
-              {/* 1-MINUTE TIME-GATED CONFIRMATION EXPIRED NOTIFICATION BANNER */}
+              {/* 10-MINUTE CONFIRMATION EXPIRED NOTIFICATION BANNER */}
               {confirmationExpiredMsg && (
                 <div style={{
                   background: 'rgba(239, 68, 68, 0.16)',
@@ -697,7 +697,7 @@ export default function AuthModal() {
                       {confirmationExpiredMsg}
                     </div>
                     <div style={{ color: '#E2E8F0', fontSize: '0.76rem', marginTop: 3, lineHeight: 1.4 }}>
-                      The 1-minute confirmation window expired and the unconfirmed account was automatically removed. Please re-submit to receive a fresh verification code.
+                      The 10-minute window expired, so no account was created. Please re-submit to receive a fresh code.
                     </div>
                   </div>
                   <button
@@ -1054,7 +1054,7 @@ export default function AuthModal() {
           {/* ============================================================ */}
           {mode === '2fa' && (
             <div style={{ marginTop: 4 }}>
-              {/* 1-MINUTE TIME-GATED CONFIRMATION COUNTDOWN */}
+              {/* 10-MINUTE CONFIRMATION COUNTDOWN */}
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -1070,10 +1070,10 @@ export default function AuthModal() {
                   <span style={{ fontSize: '1.4rem' }}>{confirmationTimeLeft < 15 ? '⏳' : '⏱️'}</span>
                   <div>
                     <div style={{ fontSize: '0.8rem', fontWeight: 800, color: confirmationTimeLeft < 15 ? '#FCA5A5' : '#7DD3FC' }}>
-                      1-MINUTE CONFIRMATION GATE
+                      10-MINUTE CONFIRMATION GATE
                     </div>
                     <div style={{ fontSize: '0.72rem', color: '#94A3B8' }}>
-                      Account registered inside system. Must confirm within 60s or it is auto-removed.
+                      Nothing is saved until you confirm. Confirm within 10 minutes or start again.
                     </div>
                   </div>
                 </div>
@@ -1083,7 +1083,7 @@ export default function AuthModal() {
                   fontWeight: 800,
                   color: confirmationTimeLeft < 15 ? '#EF4444' : '#38BDF8',
                 }}>
-                  00:{confirmationTimeLeft.toString().padStart(2, '0')}
+                  {String(Math.floor(confirmationTimeLeft / 60)).padStart(2, '0')}:{String(confirmationTimeLeft % 60).padStart(2, '0')}
                 </div>
               </div>
 
@@ -1174,7 +1174,7 @@ export default function AuthModal() {
                     onChange={(e) => setSignupCode(e.target.value.trim())}
                   />
                   <span className="small muted" style={{ display: 'block', textAlign: 'center', marginTop: 6, fontSize: '0.72rem' }}>
-                    ⏱️ Token strictly valid for 1 minute (60s) · Account automatically removed if unconfirmed
+                    ⏱️ Code valid for 10 minutes · No account is created until the code is confirmed
                   </span>
                 </div>
 

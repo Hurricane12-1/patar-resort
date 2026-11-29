@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import { env, emailEnabled } from '../config/env.js';
+import { env, emailEnabled, isRender } from '../config/env.js';
 
 let transporter = null;
 
@@ -23,6 +23,9 @@ export function getTransporter() {
     // Development / Test transporter stub that logs previews
     transporter = {
       sendMail: async (options) => {
+        if (isRender) {
+          throw new Error('Email is not configured on the server: SMTP_USER and SMTP_PASS must both be set.');
+        }
         const previewId = `live-dispatch-${Date.now()}`;
         console.log('\n============================================================');
         console.log(' 📧 [Rock View Beach Resort Mailer - Development / Offline Preview]');
@@ -200,7 +203,7 @@ export async function sendPasswordResetSuccess({ to, name = 'Guest' }) {
  * Sends a 6-digit Two-Factor Authentication (2FA) verification code
  * via Nodemailer (Google Mail / SMTP) to confirm client account creation before finalization.
  */
-export async function sendSignup2FAOTP({ to, code, name = 'Guest', provider = 'email', validFor = '1 minute' }) {
+export async function sendSignup2FAOTP({ to, code, name = 'Guest', provider = 'email', validFor = '10 minutes' }) {
   const mail = getTransporter();
 
   const providerLabel = provider === 'facebook'

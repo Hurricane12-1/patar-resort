@@ -8,7 +8,7 @@ import { admin, userClient } from '../lib/supabase.js';
 import { redis } from '../lib/redis.js';
 import { pingSMS } from '../lib/sms.js';
 import { notifyStaff } from '../lib/notify.js';
-import { sendRecoveryOTP, sendPasswordResetSuccess, sendSignup2FAOTP, sendWelcomeClientEmail, sendSignupExpiredEmail } from '../lib/mailer.js';
+import { sendRecoveryOTP, sendPasswordResetSuccess, sendSignup2FAOTP, sendWelcomeClientEmail } from '../lib/mailer.js';
 import { logAuditEvent } from '../lib/auditLogger.js';
 import { devOtpPreview } from '../lib/otpPreview.js';
 import { awaitWrite } from '../lib/supabaseWrite.js';
@@ -30,6 +30,7 @@ const r = Router();
 const EMAIL_SHAPE = /^[^\s@,;()<>]+@[^\s@,;()<>]+\.[^\s@,;()<>]+$/;
 const OTP_MAX_WRONG_CODES = 5;
 const OTP_WRONG_CODE_WINDOW_SECONDS = 15 * 60;
+const SIGNUP_CODE_TTL_SECONDS = 10 * 60;
 
 /**
  * ============================================================================
@@ -310,11 +311,9 @@ r.post('/auth/logout', asyncH(async (req, res) => {
  */
 
 /**
- * Step 1: Initiate Client Account Sign-Up
- * Validates user data (requiring First & Last name), checks Gmail/Facebook/Email.
- * The account is pre-created inside the system in an unconfirmed state.
- * A 1-minute (60s) time-gated token is issued. If not confirmed within 60s,
- * the unconfirmed account is automatically removed and a notification email is sent.
+ * Step 1: Start Client Account Sign-Up
+ * Validates the details and checks that no account exists. Nothing is saved yet: the details are held
+ * under the email address with a 6-digit code for 10 minutes, and the code is emailed.
  */
 /**
  * Pre-validation Endpoint: Anti-Duplication Security Gate
@@ -354,6 +353,48 @@ r.post('/auth/check-duplicate', asyncH(async (req, res) => {
   return res.json({ isDuplicate: false });
 }));
 
+const SIGNUP_EMAIL_FAILED_MESSAGE = 'We could not email your code just now. Please try again in a few minutes.';
+const SIGNUP_EXPIRED_MESSAGE = 'This code has expired. The 10-minute window has passed, so no account was created. Fill in the form again to get a new code.';
+const SIGNUP_TOO_MANY_MESSAGE = 'Too many wrong codes, so no account was created. Fill in the form again to get a new code.';
+const EMAIL_TAKEN_MESSAGE = 'An account with this email address already exists. Please sign in or use Account Recovery.';
+
+// Nothing is saved for a new sign-up until its code is confirmed. Until then the details are held in the
+// short-lived cache under the email address, and the account tables are only read.
+
+/** Clears an unconfirmed account left by an earlier attempt, together with its profile row. */
+async function clearUnconfirmedSignUp(email) {
+  try {
+    const { data: usersData, error: usersErr } = await admin.auth.admin.listUsers();
+    if (usersErr) throw usersErr;
+    const existing = usersData?.users?.find((u) => u.email?.toLowerCase() === email);
+    if (existing && !existing.email_confirmed_at && !existing.user_metadata?.confirmed) {
+      await admin.auth.admin.deleteUser(existing.id);
+      await awaitWrite('[Sign-up] Stale profile cleanup', admin.from('profiles').delete().eq('id', existing.id));
+    }
+  } catch (err) {
+    console.warn('[Sign-up] Earlier unconfirmed sign-up check:', err.message);
+  }
+}
+
+/** Throws 409 if the email or the mobile number already has an account. Reads only. */
+async function assertNoAccountFor({ email, phone }) {
+  if (findCustomerByEmail(email)) throw new ApiError(409, EMAIL_TAKEN_MESSAGE);
+  const { data: custByEmail } = await admin.from('customers').select('id').ilike('email', email).maybeSingle();
+  if (custByEmail) throw new ApiError(409, EMAIL_TAKEN_MESSAGE);
+  const { data: profByEmail } = await admin.from('profiles').select('id').ilike('email', email).maybeSingle();
+  if (profByEmail) throw new ApiError(409, EMAIL_TAKEN_MESSAGE);
+  const { data: usersData } = await admin.auth.admin.listUsers();
+  const confirmedUser = usersData?.users?.find((u) => u.email?.toLowerCase() === email && (u.email_confirmed_at || u.user_metadata?.confirmed));
+  if (confirmedUser) throw new ApiError(409, EMAIL_TAKEN_MESSAGE);
+  if (phone) {
+    const phoneTaken = `Mobile number ${phone} is already linked to an existing customer account. Please sign in or use another number.`;
+    const { data: custByPhone } = await admin.from('customers').select('id').eq('phone', phone).maybeSingle();
+    if (custByPhone) throw new ApiError(409, phoneTaken);
+    const { data: profByPhone } = await admin.from('profiles').select('id').eq('phone', phone).maybeSingle();
+    if (profByPhone) throw new ApiError(409, phoneTaken);
+  }
+}
+
 r.post('/auth/signup/initiate',
   validateJoi(joiSchemas.initiateSignup),
   asyncH(async (req, res) => {
@@ -379,44 +420,8 @@ r.post('/auth/signup/initiate',
     const normEmergency = emergency_contact ? String(emergency_contact).replace(/\D/g, '').replace(/^63(?=\d{10})/, '0').slice(0, 11) : '';
 
     // Strict 11-Digit Philippine Mobile Limitation
-    if (normPhone) {
-      if (normPhone.length !== 11 || !normPhone.startsWith('09')) {
-        throw new ApiError(400, 'Mobile phone must strictly be an 11-digit Philippine mobile number starting with 09 (e.g. 09171234567).');
-      }
-
-      // Anti-Duplication Security Check: Phone Number
-      try {
-        const { data: dupCustPhone } = await admin.from('customers').select('id, phone').eq('phone', normPhone).maybeSingle();
-        if (dupCustPhone) {
-          throw new ApiError(409, `Mobile number ${normPhone} is already linked to an existing customer account. Please sign in or use another number.`);
-        }
-        const { data: dupProfPhone } = await admin.from('profiles').select('id, phone').eq('phone', normPhone).maybeSingle();
-        if (dupProfPhone) {
-          throw new ApiError(409, `Mobile number ${normPhone} is already linked to an existing customer account. Please sign in or use another number.`);
-        }
-      } catch (phoneCheckErr) {
-        if (phoneCheckErr instanceof ApiError) throw phoneCheckErr;
-      }
-    }
-
-    // Anti-Duplication Fast Local Store Check
-    const localCust = findCustomerByEmail(cleanEmail);
-    if (localCust) {
-      throw new ApiError(409, 'An account with this email address already exists. Please sign in or use Account Recovery.');
-    }
-
-    // Anti-Duplication Security Check: Email in Customers and Profiles
-    try {
-      const { data: dupCustEmail } = await admin.from('customers').select('id, email').ilike('email', cleanEmail).maybeSingle();
-      if (dupCustEmail) {
-        throw new ApiError(409, 'An account with this email address already exists. Please sign in or use Account Recovery.');
-      }
-      const { data: dupProfEmail } = await admin.from('profiles').select('id, email').ilike('email', cleanEmail).maybeSingle();
-      if (dupProfEmail) {
-        throw new ApiError(409, 'An account with this email address already exists. Please sign in or use Account Recovery.');
-      }
-    } catch (emailCheckErr) {
-      if (emailCheckErr instanceof ApiError) throw emailCheckErr;
+    if (normPhone && (normPhone.length !== 11 || !normPhone.startsWith('09'))) {
+      throw new ApiError(400, 'Mobile phone must strictly be an 11-digit Philippine mobile number starting with 09 (e.g. 09171234567).');
     }
 
     // Gmail / Facebook provider domain guidance
@@ -426,91 +431,16 @@ r.post('/auth/signup/initiate',
       }
     }
 
-    // Check if account already exists in Supabase
-    try {
-      const { data: usersData, error: usersErr } = await admin.auth.admin.listUsers();
-      if (!usersErr && usersData?.users) {
-        const existing = usersData.users.find((u) => u.email?.toLowerCase() === cleanEmail);
-        if (existing) {
-          // If the account was previously unconfirmed and expired, clean up the stale unconfirmed account
-          if (!existing.email_confirmed_at && (!existing.user_metadata || !existing.user_metadata.confirmed)) {
-            await admin.auth.admin.deleteUser(existing.id).catch(() => {});
-            await awaitWrite('[Sign-up] Stale profile cleanup', admin.from('profiles').delete().eq('id', existing.id));
-          } else {
-            throw new ApiError(409, 'An account with this email address already exists. Please sign in or use Account Recovery.');
-          }
-        }
-      }
-    } catch (err) {
-      if (err instanceof ApiError) throw err;
-    }
+    await clearUnconfirmedSignUp(cleanEmail);
+    await assertNoAccountFor({ email: cleanEmail, phone: normPhone });
 
-    // 1. Pre-create the unconfirmed account inside Supabase Auth
-    let authUser = null;
-    try {
-      const { data: createdUser, error: createErr } = await admin.auth.admin.createUser({
-        email: cleanEmail,
-        password,
-        email_confirm: false,
-        user_metadata: {
-          username: cleanUsername,
-          first_name: cleanFirst,
-          middle_name: cleanMiddle,
-          last_name: cleanLast,
-          full_name: fullName,
-          phone: normPhone,
-          address: address || '',
-          city: city || '',
-          emergency_contact: normEmergency,
-          role: 'customer',
-          provider,
-          confirmed: false,
-        },
-      });
 
-      if (!createErr && createdUser?.user) {
-        authUser = createdUser.user;
-      } else if (createErr?.message?.toLowerCase().includes('already')) {
-        const { data: usersData } = await admin.auth.admin.listUsers();
-        authUser = usersData?.users?.find((u) => u.email?.toLowerCase() === cleanEmail);
-      }
-    } catch (createErr) {
-      console.warn('[Supabase Warning] Could not pre-create unconfirmed user:', createErr.message);
-    }
-
-    const userId = authUser?.id || authUser?.sub || `pending_${crypto.randomUUID()}`;
-
-    // 2. Pre-create resort guest profile so account exists inside the database
-    if (userId && !userId.startsWith('pending_')) {
-      await awaitWrite('[Database Warning] Profile pre-creation notice', admin.from('profiles').upsert({
-        id: userId,
-        email: cleanEmail,
-        username: cleanUsername,
-        first_name: cleanFirst,
-        middle_name: cleanMiddle,
-        last_name: cleanLast,
-        full_name: fullName,
-        phone: normPhone,
-        address: address || '',
-        city: city || '',
-        emergency_contact: normEmergency,
-        role: 'customer',
-      }));
-    }
-
-    // Generate secure 6-digit 2FA confirmation code
     const code = crypto.randomInt(100000, 999999).toString();
     const cacheKey = `signup_2fa:${cleanEmail}`;
-    const ttlSeconds = 60; // Strictly 1 minute (time-gated)
-    const expiresAt = Date.now() + ttlSeconds * 1000;
-
-    // Store in Redis / in-memory cache with 60s (1 min) TTL
-    await redis.set(cacheKey, {
+    const record = {
       code,
       email: cleanEmail,
-      username: cleanUsername,
-      password,
-      userId,
+      passwordHash: hashPassword(password),
       profile: {
         username: cleanUsername,
         first_name: cleanFirst,
@@ -525,166 +455,113 @@ r.post('/auth/signup/initiate',
       },
       attempts: 0,
       createdAt: Date.now(),
-      expiresAt,
-      confirmed: false,
-    }, ttlSeconds);
+      expiresAt: Date.now() + SIGNUP_CODE_TTL_SECONDS * 1000,
+    };
+    await redis.set(cacheKey, record, SIGNUP_CODE_TTL_SECONDS);
 
-    // 3. Automated server-side 1-minute expiration watcher:
-    // If not confirmed in 60s, automatically remove the unconfirmed account and email the user
-    setTimeout(async () => {
-      try {
-        const pending = await redis.get(cacheKey);
-        if (pending && !pending.confirmed) {
-          console.log(`[1-Minute Auto-Removal] Account ${cleanEmail} was not confirmed in 1 minute. Removing...`);
-          if (pending.userId && !pending.userId.startsWith('pending_')) {
-            await admin.auth.admin.deleteUser(pending.userId).catch(() => {});
-            await awaitWrite('[1-Minute Auto-Removal] Profile cleanup', admin.from('profiles').delete().eq('id', pending.userId));
-          }
-          await redis.del(cacheKey);
-          await sendSignupExpiredEmail({
-            to: cleanEmail,
-            name: pending.profile?.full_name || 'Guest',
-          }).catch((e) => console.warn('[Mailer Warning] Expiry email error:', e.message));
-        }
-      } catch (err) {
-        console.warn('[Auto-Removal Notice]:', err.message);
-      }
-    }, ttlSeconds * 1000);
+    try {
+      await sendSignup2FAOTP({ to: cleanEmail, code, name: fullName, provider });
+    } catch (err) {
+      await redis.del(cacheKey);
+      console.warn(`[Sign-up] Code email not sent to ${cleanEmail}:`, err.message);
+      throw new ApiError(503, SIGNUP_EMAIL_FAILED_MESSAGE);
+    }
 
-    // 4. Dispatch 2FA OTP Email via Nodemailer (Google Mail / SMTP)
-    sendSignup2FAOTP({
-      to: cleanEmail,
-      code,
-      name: fullName,
-      provider,
-    }).catch((err) => {
-      console.warn(`[Nodemailer Warning] Could not send Signup 2FA OTP to ${cleanEmail}:`, err.message);
-    });
-
-    // 5. Text the code too, unless this phone was already texted too often (the email still goes out)
+    // The text message goes out too, unless this number was already texted too often
     const textSent = Boolean(normPhone) && authSendGuard.consumePhone({ phone: normPhone }).allowed;
     if (textSent) {
       pingSMS({
         profileId: 'client-signup',
         toPhone: phone,
-        body: `Rock View Beach Resort: Your client account confirmation code is ${code}. Valid for 1 minute. Confirm now to keep your account.`,
+        body: `Rock View Beach Resort: Your client account confirmation code is ${code}. Valid for 10 minutes.`,
+        record: false,
       }).catch(() => {});
     }
 
     return res.json({
       success: true,
-      message: textSent
-        ? `2FA confirmation code dispatched to your Gmail (${cleanEmail}) and mobile phone. You have 1 minute to confirm.`
-        : `2FA confirmation code dispatched to your Gmail (${cleanEmail}). You have 1 minute to confirm.`,
+      message: `We sent a 6-digit code to ${cleanEmail}. Enter it within 10 minutes to finish creating your account.`,
       email: cleanEmail,
       provider,
-      expires_in_seconds: 60,
+      expires_in_seconds: SIGNUP_CODE_TTL_SECONDS,
       channel: textSent ? 'email_and_sms' : 'email',
       ...devOtpPreview(code),
     });
   }));
 
 /**
- * Step 2: Confirm 2FA Code & Finalize Account Creation
- * Verifies code within the 1-minute window. If token expired, auto-removes the unconfirmed account,
- * sends an expiration notification email, and instructs user to "Try Again, please make sure you confirm".
+ * Step 2: Confirm the 6-digit code and create the account.
+ * The account is created here, and only here, once the code and the password both match.
  */
 r.post('/auth/signup/confirm-2fa',
   validateJoi(joiSchemas.verifySignup2FA),
   asyncH(async (req, res) => {
-    const { email, code } = req.body;
+    const { email, code, password } = req.body;
     const cleanEmail = email.trim().toLowerCase();
     const cacheKey = `signup_2fa:${cleanEmail}`;
 
     const record = await redis.get(cacheKey);
-    // If token expired (> 60s) or not found:
-    if (!record || (record.expiresAt && Date.now() > record.expiresAt)) {
-      if (record?.userId && !record.userId.startsWith('pending_')) {
-        await admin.auth.admin.deleteUser(record.userId).catch(() => {});
-        await awaitWrite('[Sign-up] Expired profile cleanup', admin.from('profiles').delete().eq('id', record.userId));
-      }
+    if (!record || Date.now() > record.expiresAt) {
       await redis.del(cacheKey);
-      sendSignupExpiredEmail({
-        to: cleanEmail,
-        name: record?.profile?.full_name || 'Guest',
-      }).catch(() => {});
+      throw new ApiError(400, SIGNUP_EXPIRED_MESSAGE);
+    }
 
-      throw new ApiError(400, 'Confirmation token has expired (1-minute limit). Your unconfirmed account was automatically removed. Try Again, please make sure you confirm.');
+    if (!verifyPassword(password, record.passwordHash)) {
+      throw new ApiError(400, 'That password does not match the one used to start sign-up.');
     }
 
     if (String(record.code) !== String(code).trim()) {
       record.attempts = (record.attempts || 0) + 1;
-      if (record.attempts >= 5) {
-        if (record.userId && !record.userId.startsWith('pending_')) {
-          await admin.auth.admin.deleteUser(record.userId).catch(() => {});
-          await awaitWrite('[Sign-up] Rejected profile cleanup', admin.from('profiles').delete().eq('id', record.userId));
-        }
+      if (record.attempts >= OTP_MAX_WRONG_CODES) {
         await redis.del(cacheKey);
-        sendSignupExpiredEmail({
-          to: cleanEmail,
-          name: record.profile?.full_name || 'Guest',
-        }).catch(() => {});
-        throw new ApiError(429, 'Too many invalid 2FA attempts. The unconfirmed account was removed for security. Try Again, please make sure you confirm.');
+        throw new ApiError(429, SIGNUP_TOO_MANY_MESSAGE);
       }
       const remainingTtl = Math.max(1, Math.round((record.expiresAt - Date.now()) / 1000));
       await redis.set(cacheKey, record, remainingTtl);
-      throw new ApiError(400, `Invalid 2FA verification code. ${5 - record.attempts} attempts remaining.`);
+      throw new ApiError(400, `That code does not match. ${OTP_MAX_WRONG_CODES - record.attempts} tries left.`);
     }
 
     // Name integrity enforcement verification
     const { first_name, middle_name, last_name, full_name, phone, address, city, emergency_contact, provider } = record.profile;
     if (!first_name || !last_name) {
+      await redis.del(cacheKey);
       throw new ApiError(400, 'Registration cannot be finalized without a valid First and Last Name.');
     }
 
-    // Mark confirmed in record
-    record.confirmed = true;
-
-    // Finalize Account in Supabase Auth (set email_confirm = true)
-    let userId = record.userId;
-    if (userId && !userId.startsWith('pending_')) {
-      await admin.auth.admin.updateUserById(userId, {
-        email_confirm: true,
-        user_metadata: {
-          first_name,
-          middle_name,
-          last_name,
-          full_name,
-          phone,
-          address,
-          city,
-          emergency_contact,
-          role: 'customer',
-          provider,
-          confirmed: true,
-        },
-      }).catch((err) => console.warn('[Supabase Warning] Update user confirm status:', err.message));
-    } else {
-      // Create user if not pre-created
-      const { data: createdUser } = await admin.auth.admin.createUser({
-        email: record.email,
-        password: record.password,
-        email_confirm: true,
-        user_metadata: {
-          first_name,
-          middle_name,
-          last_name,
-          full_name,
-          phone,
-          address,
-          city,
-          emergency_contact,
-          role: 'customer',
-          provider,
-          confirmed: true,
-        },
-      });
-      userId = createdUser?.user?.id || createdUser?.user?.sub;
+    try {
+      await assertNoAccountFor({ email: cleanEmail, phone });
+    } catch (err) {
+      await redis.del(cacheKey);
+      throw err;
     }
 
-    if (!userId) {
-      throw new ApiError(500, 'User identification could not be generated during account finalization.');
+    const { data: created, error: createErr } = await admin.auth.admin.createUser({
+      email: cleanEmail,
+      password,
+      email_confirm: true,
+      user_metadata: {
+        first_name,
+        middle_name,
+        last_name,
+        full_name,
+        phone,
+        address,
+        city,
+        emergency_contact,
+        role: 'customer',
+        provider,
+        confirmed: true,
+      },
+    });
+    if (createErr || !created?.user) {
+      if (createErr?.message?.toLowerCase().includes('already')) {
+        await redis.del(cacheKey);
+        throw new ApiError(409, EMAIL_TAKEN_MESSAGE);
+      }
+      console.warn('[Sign-up] Account could not be created:', createErr?.message);
+      throw new ApiError(503, 'Your account could not be created just now. Enter the code again, or try in a few minutes.');
     }
+    const userId = created.user.id;
 
     // Upsert confirmed guest profile in database
     const { data: prof, error: profErr } = await admin.from('profiles').upsert({
@@ -726,7 +603,7 @@ r.post('/auth/signup/confirm-2fa',
         emergency_contact: emergency_contact || '',
         provider: provider || 'email',
         is_verified: true,
-        password: hashPassword(record.password),
+        password: hashPassword(password),
         updated_at: new Date().toISOString(),
       }, { onConflict: 'id' });
     } catch (custUpsertErr) {
@@ -786,7 +663,7 @@ r.post('/auth/signup/confirm-2fa',
   }));
 
 /**
- * Step 3: Resend 2FA Confirmation Code (Restarts 1-minute window)
+ * Step 3: Send a new 6-digit code and restart the 10-minute window.
  */
 r.post('/auth/signup/resend-2fa',
   validateJoi(joiSchemas.resendSignup2FA),
@@ -796,93 +673,63 @@ r.post('/auth/signup/resend-2fa',
     const cacheKey = `signup_2fa:${cleanEmail}`;
 
     const record = await redis.get(cacheKey);
-    if (!record) {
-      throw new ApiError(400, 'No active sign-up found. The 1-minute confirmation window has expired. Try Again, please make sure you confirm.');
+    if (!record || Date.now() > record.expiresAt) {
+      await redis.del(cacheKey);
+      throw new ApiError(400, SIGNUP_EXPIRED_MESSAGE);
     }
     enforceSendLimit(req, res, { kind: 'signup', email: cleanEmail });
 
     const newCode = crypto.randomInt(100000, 999999).toString();
-    const ttlSeconds = 60;
-    record.code = newCode;
-    record.attempts = 0;
-    record.createdAt = Date.now();
-    record.expiresAt = Date.now() + ttlSeconds * 1000;
-
-    await redis.set(cacheKey, record, ttlSeconds);
-
-    sendSignup2FAOTP({
-      to: cleanEmail,
+    const next = {
+      ...record,
       code: newCode,
-      name: record.profile?.full_name || 'Guest',
-      provider: record.profile?.provider || 'email',
-    }).catch(() => {});
+      attempts: 0,
+      createdAt: Date.now(),
+      expiresAt: Date.now() + SIGNUP_CODE_TTL_SECONDS * 1000,
+    };
+    try {
+      await sendSignup2FAOTP({
+        to: cleanEmail,
+        code: newCode,
+        name: record.profile?.full_name || 'Guest',
+        provider: record.profile?.provider || 'email',
+      });
+    } catch (err) {
+      console.warn(`[Sign-up] New code email not sent to ${cleanEmail}:`, err.message);
+      throw new ApiError(503, SIGNUP_EMAIL_FAILED_MESSAGE);
+    }
+    await redis.set(cacheKey, next, SIGNUP_CODE_TTL_SECONDS);
 
     if (record.profile?.phone && authSendGuard.consumePhone({ phone: record.profile.phone }).allowed) {
       pingSMS({
         profileId: 'client-signup',
         toPhone: record.profile.phone,
-        body: `Rock View Beach Resort: Your new 2FA confirmation code is ${newCode}. Valid for 1 minute.`,
+        body: `Rock View Beach Resort: Your new confirmation code is ${newCode}. Valid for 10 minutes.`,
+        record: false,
       }).catch(() => {});
     }
 
     return res.json({
       success: true,
-      message: `A new confirmation code has been dispatched to ${cleanEmail}. You have 1 minute to confirm.`,
-      expires_in_seconds: 60,
+      message: `A new code was sent to ${cleanEmail}. Enter it within 10 minutes.`,
+      expires_in_seconds: SIGNUP_CODE_TTL_SECONDS,
       ...devOtpPreview(newCode),
     });
   }));
 
 /**
- * Step 4: Expire & Auto-Remove Unconfirmed Account
- * Called when client 1-minute timer elapses or user cancels confirmation.
- * Immediately removes the unconfirmed account from Supabase Auth & profiles,
- * cleans up Redis cache, and emails the user saying: "Try Again, please make sure you confirm".
+ * Step 4: Cancel a pending sign-up. Nothing was saved for it, so only the held code is cleared.
  */
 r.post('/auth/signup/expire-unconfirmed',
   validateJoi(joiSchemas.expireSignup),
   asyncH(async (req, res) => {
     enforceSendLimit(req, res, { kind: 'expire' });
     const email = req.body.email.trim().toLowerCase();
-    const cacheKey = `signup_2fa:${email}`;
-    const pending = await redis.get(cacheKey);
-
-    let userId = pending?.userId;
-    let name = pending?.profile?.full_name || 'Guest';
-
-    // If userId not found in redis, inspect Supabase for any unconfirmed user with this email
-    if (!userId || userId.startsWith('pending_')) {
-      try {
-        const { data: usersData } = await admin.auth.admin.listUsers();
-        const unconfirmed = usersData?.users?.find(
-          (u) => u.email?.toLowerCase() === email && (!u.email_confirmed_at || !u.user_metadata?.confirmed)
-        );
-        if (unconfirmed) {
-          userId = unconfirmed.id;
-          name = unconfirmed.user_metadata?.full_name || name;
-        }
-      } catch {}
-    }
-
-    // Auto-remove unconfirmed account from Supabase Auth and database profiles
-    if (userId && !userId.startsWith('pending_')) {
-      await admin.auth.admin.deleteUser(userId).catch(() => {});
-      await awaitWrite('[Expire unconfirmed] Profile cleanup', admin.from('profiles').delete().eq('id', userId));
-    }
-
-    await redis.del(cacheKey);
-
-    // Only an address that really had a pending sign-up gets the notice, so this cannot be used to mail strangers.
-    if (pending || (userId && !userId.startsWith('pending_'))) {
-      sendSignupExpiredEmail({ to: email, name }).catch((err) => {
-        console.warn('[Mailer Warning] Could not send expired email:', err.message);
-      });
-    }
-
+    await redis.del(`signup_2fa:${email}`);
     return res.json({
       success: true,
       removed: true,
-      message: 'Try Again, please make sure you confirm',
+      message: 'Sign-up cancelled. No account was created.',
     });
   }));
 

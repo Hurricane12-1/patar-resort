@@ -5,8 +5,10 @@ import { api } from '../lib/api.ts';
 import { toast } from './Toasts.tsx';
 import '../styles/resident-login.css';
 
-const TIME_EXPIRED_NOTICE = 'The 1-minute window closed before the code was entered, so the account was not created. Fill in the form again to get a new code.';
-const TOO_MANY_WRONG_CODES_NOTICE = 'Too many wrong codes, so the account was not created. Fill in the form again to get a new code.';
+const SIGNUP_CODE_SECONDS = 600;
+const TIME_EXPIRED_NOTICE = 'The 10-minute window closed before the code was entered, so no account was created. Fill in the form again to get a new code.';
+const TOO_MANY_WRONG_CODES_NOTICE = 'Too many wrong codes, so no account was created. Fill in the form again to get a new code.';
+const formatTimeLeft = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 interface ResidentLoginProps {
   returnTo?: string;
@@ -74,7 +76,7 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
     setMode('signup');
   };
 
-  // Confirmation code countdown: when the minute runs out, the unconfirmed account is removed.
+  // Confirmation code countdown: when the 10 minutes run out, the held sign-up is cleared.
   useEffect(() => {
     if (mode !== 'signup-code') return;
     if (confirmationTimeLeft > 0) {
@@ -179,10 +181,10 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
       });
       setLatestOtpPreview(res?.otp_preview || '');
       setSignupCode('');
-      setConfirmationTimeLeft(60);
+      setConfirmationTimeLeft(SIGNUP_CODE_SECONDS);
       setResendCooldown(30);
       setMode('signup-code');
-      toast(`We sent a 6-digit code to ${signupEmail.trim()}. Enter it within 1 minute to finish creating your account.`);
+      toast(`We sent a 6-digit code to ${signupEmail.trim()}. Enter it within 10 minutes to finish creating your account.`);
     } catch (err: any) {
       toast(err.message || 'Account registration failed. Please check your details.', true);
     } finally {
@@ -199,7 +201,7 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
     }
     setSignupLoading(true);
     try {
-      await api.confirmSignup2FA(signupEmail.trim(), signupCode);
+      await api.confirmSignup2FA(signupEmail.trim(), signupCode, signupPassword);
       const signRes = await customerSignIn(signupEmail.trim(), signupPassword);
       setSignupPassword('');
       if (signRes?.error) {
@@ -212,10 +214,7 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
       }
     } catch (err: any) {
       const message: string = err.message || 'The code could not be confirmed. Please try again.';
-      const attemptsLeft = message.match(/(\d+) attempts remaining/);
-      if (attemptsLeft) {
-        toast(`That code does not match. ${attemptsLeft[1]} tries left.`, true);
-      } else if (message.includes('Too many')) {
+      if (message.includes('Too many')) {
         returnToSignupWith(TOO_MANY_WRONG_CODES_NOTICE);
       } else if (message.includes('expired') || message.includes('Try Again')) {
         returnToSignupWith(TIME_EXPIRED_NOTICE);
@@ -234,9 +233,9 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
       const res = await api.resendSignup2FA(signupEmail.trim());
       setLatestOtpPreview(res?.otp_preview || '');
       setSignupCode('');
-      setConfirmationTimeLeft(60);
+      setConfirmationTimeLeft(SIGNUP_CODE_SECONDS);
       setResendCooldown(30);
-      toast(`A new code was sent to ${signupEmail.trim()}. Enter it within 1 minute.`);
+      toast(`A new code was sent to ${signupEmail.trim()}. Enter it within 10 minutes.`);
     } catch (err: any) {
       const message: string = err.message || 'The new code could not be sent. Please try again.';
       if (message.includes('expired') || message.includes('Try Again')) {
@@ -863,7 +862,7 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
                 </div>
 
                 <p className="rl-code-timer">
-                  {confirmationTimeLeft} seconds left to enter the code. Check your inbox and spam folder.
+                  {formatTimeLeft(confirmationTimeLeft)} left to enter the code. Check your inbox and spam folder.
                 </p>
 
                 <button

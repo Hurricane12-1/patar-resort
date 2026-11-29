@@ -155,15 +155,25 @@ describe('accounts still waiting for their 6-digit code', () => {
   });
 });
 
+describe('POST /auth/signup/initiate', () => {
+  test('holds the sign-up without saving any account, and sends the code', async () => {
+    const res = await post('/auth/signup/initiate', newGuest('held@example.com'));
+    assert.equal(res.status, 200);
+    assert.equal(res.body.expires_in_seconds, 600);
+    assert.deepEqual(fake.writes, []);
+    const held = await redis.get('signup_2fa:held@example.com');
+    assert.ok(held?.passwordHash?.startsWith('scrypt:'));
+    assert.equal(held.password, undefined);
+  });
+});
+
 describe('POST /auth/signup/confirm-2fa', () => {
-  test('finishes the account and never sends the password back', async () => {
-    const email = 'newresident@example.com';
+  const holdSignUp = async (email, password = 'LongEnough1') => {
+    const { hashPassword } = await import('../src/lib/passwords.js');
     await redis.set(`signup_2fa:${email}`, {
       code: '246810',
       email,
-      username: 'newresident',
-      password: 'LongEnough1',
-      userId: 'new-resident-1',
+      passwordHash: hashPassword(password),
       profile: {
         username: 'newresident',
         first_name: 'Nia',
@@ -178,15 +188,63 @@ describe('POST /auth/signup/confirm-2fa', () => {
       },
       attempts: 0,
       createdAt: Date.now(),
-      expiresAt: Date.now() + 60000,
-      confirmed: false,
-    }, 60);
+      expiresAt: Date.now() + 600000,
+    }, 600);
+  };
 
-    const res = await post('/auth/signup/confirm-2fa', { email, code: '246810' });
+  test('creates the account only after the code and the password both match, and never sends the password back', async () => {
+    await holdSignUp('newresident@example.com');
+    const res = await post('/auth/signup/confirm-2fa', { email: 'newresident@example.com', code: '246810', password: 'LongEnough1' });
     assert.equal(res.status, 201);
     assert.equal(res.body.finalized, true);
-    assert.equal(res.body.credentials, undefined);
     assert.equal(JSON.stringify(res.body).includes('LongEnough1'), false);
+    assert.ok(fake.writes.includes('createUser:newresident@example.com'));
+    assert.ok(fake.writes.includes('profiles.upsert'));
+    assert.equal(await redis.get('signup_2fa:newresident@example.com'), null);
+  });
+
+  test('refuses the wrong password and creates nothing', async () => {
+    await holdSignUp('wrongpass@example.com');
+    const res = await post('/auth/signup/confirm-2fa', { email: 'wrongpass@example.com', code: '246810', password: 'SomethingElse1' });
+    assert.equal(res.status, 400);
+    assert.match(res.body.message, /password does not match/);
+    assert.deepEqual(fake.writes, []);
+    assert.ok(await redis.get('signup_2fa:wrongpass@example.com'));
+  });
+
+  test('refuses a code after the 10-minute window and creates nothing', async () => {
+    const email = 'late@example.com';
+    await holdSignUp(email);
+    const held = await redis.get(`signup_2fa:${email}`);
+    await redis.set(`signup_2fa:${email}`, { ...held, expiresAt: Date.now() - 1000 }, 600);
+    const res = await post('/auth/signup/confirm-2fa', { email, code: '246810', password: 'LongEnough1' });
+    assert.equal(res.status, 400);
+    assert.match(res.body.message, /expired/);
+    assert.deepEqual(fake.writes, []);
+  });
+
+  test('removes the held sign-up after the fifth wrong code and creates nothing', async () => {
+    const email = 'guessing@example.com';
+    await holdSignUp(email);
+    const held = await redis.get(`signup_2fa:${email}`);
+    await redis.set(`signup_2fa:${email}`, { ...held, attempts: 4 }, 600);
+    const res = await post('/auth/signup/confirm-2fa', { email, code: '000000', password: 'LongEnough1' });
+    assert.equal(res.status, 429);
+    assert.match(res.body.message, /Too many/);
+    assert.deepEqual(fake.writes, []);
+    assert.equal(await redis.get(`signup_2fa:${email}`), null);
+  });
+});
+
+describe('POST /auth/signup/expire-unconfirmed', () => {
+  test('clears the held sign-up and creates nothing', async () => {
+    const { hashPassword } = await import('../src/lib/passwords.js');
+    await redis.set('signup_2fa:cancel@example.com', { code: '246810', email: 'cancel@example.com', passwordHash: hashPassword('LongEnough1'), profile: {}, attempts: 0, createdAt: Date.now(), expiresAt: Date.now() + 600000 }, 600);
+    const res = await post('/auth/signup/expire-unconfirmed', { email: 'cancel@example.com' });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.removed, true);
+    assert.equal(await redis.get('signup_2fa:cancel@example.com'), null);
+    assert.deepEqual(fake.writes, []);
   });
 });
 
@@ -200,54 +258,6 @@ describe('POST /auth/google', () => {
       assert.equal(res.body.token, undefined, path);
     }
     assert.deepEqual(fake.writes, []);
-  });
-});
-
-describe('sign-up records that need cleaning up', () => {
-  test('POST /auth/signup/expire-unconfirmed removes a stale unconfirmed account without a server error', async () => {
-    fake.users = [{ id: 'stale-1', email: 'stale@example.com', email_confirmed_at: null, user_metadata: {} }];
-    const res = await post('/auth/signup/expire-unconfirmed', { email: 'stale@example.com' });
-    assert.equal(res.status, 200);
-    assert.equal(res.body.removed, true);
-    assert.ok(fake.writes.includes('profiles.delete'));
-  });
-
-  test('POST /auth/signup/confirm-2fa says the minute has passed and removes the account', async () => {
-    const email = 'late@example.com';
-    await redis.set(`signup_2fa:${email}`, {
-      code: '246810',
-      email,
-      password: 'LongEnough1',
-      userId: 'late-1',
-      profile: { full_name: 'Late Guest' },
-      attempts: 0,
-      createdAt: Date.now() - 120000,
-      expiresAt: Date.now() - 60000,
-      confirmed: false,
-    }, 60);
-    const res = await post('/auth/signup/confirm-2fa', { email, code: '246810' });
-    assert.equal(res.status, 400);
-    assert.match(res.body.message, /expired/);
-    assert.ok(fake.writes.includes('profiles.delete'));
-  });
-
-  test('POST /auth/signup/confirm-2fa removes the account after the fifth wrong code', async () => {
-    const email = 'guessing@example.com';
-    await redis.set(`signup_2fa:${email}`, {
-      code: '246810',
-      email,
-      password: 'LongEnough1',
-      userId: 'guess-1',
-      profile: { full_name: 'Guess Guest' },
-      attempts: 4,
-      createdAt: Date.now(),
-      expiresAt: Date.now() + 60000,
-      confirmed: false,
-    }, 60);
-    const res = await post('/auth/signup/confirm-2fa', { email, code: '000000' });
-    assert.equal(res.status, 429);
-    assert.match(res.body.message, /Too many/);
-    assert.ok(fake.writes.includes('profiles.delete'));
   });
 });
 
