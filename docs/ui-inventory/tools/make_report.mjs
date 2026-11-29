@@ -31,7 +31,7 @@ lines.push('2. **Admin sign-in fields are named only by their placeholder.** The
 lines.push('3. **The recovery console shows to signed-out visitors.** `/recovery` renders the console with "Database Notice: Missing token", mentions Supabase on screen, and says "Queue is Clear" even though nothing loaded. No data is exposed (the server refuses the request), but the page should show only a sign-in prompt.');
 lines.push('4. **Staff sign-in has no "Forgot password" link.** The admin and guest sign-in pages both have one.');
 lines.push('5. **The chat box input is named only by its placeholder** ("Ask about rooms, rates, amenities, check-in…").');
-lines.push('6. **Signed-in pages are not in this capture.** The guest dashboard (`/client`, bookings, book, help, profile, requests), the staff portal (`/staff/operations`, `/staff/reception`, `/staff/accounting`), the admin console and the signed-in recovery console need an account. Signed out, `/client/book` and `/client/help` show the sign-in page.', '');
+lines.push('6. **Signed-in pages are in a separate file.** The guest dashboard, profile, help and booking pages are in [signed-in.md](signed-in.md). The staff portal (`/staff/operations`, `/staff/reception`, `/staff/accounting`), the admin console and the signed-in recovery console need staff and admin accounts and are not captured yet. Signed out, `/client/book` and `/client/help` show the sign-in page.', '');
 
 for (const r of inv.results) {
   lines.push(`## ${r.name}`, '');
