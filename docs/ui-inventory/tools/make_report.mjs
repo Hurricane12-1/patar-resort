@@ -32,6 +32,7 @@ lines.push('3. **The recovery console shows to signed-out visitors.** `/recovery
 lines.push('4. **Staff sign-in has no "Forgot password" link.** The admin and guest sign-in pages both have one.');
 lines.push('5. **The chat box input is named only by its placeholder** ("Ask about rooms, rates, amenities, check-in…").');
 lines.push('6. **Signed-in pages are in a separate file.** The guest dashboard, profile, help and booking pages are in [signed-in.md](signed-in.md). The staff portal (`/staff/operations`, `/staff/reception`, `/staff/accounting`), the admin console and the signed-in recovery console need staff and admin accounts, so they were skipped. Signed out, `/client/book` and `/client/help` show the sign-in page.', '');
+lines.push('**Status on 2026-11-29:** findings 2, 3, 4 and 5 are fixed in the code and show on the live site after the next deploy. The admin sign-in fields now have linked labels and no sample ID, `/recovery` sends signed-out visitors to the staff sign-in page, the staff sign-in has a "Forgot your password?" link, and the chat box has a name. The screenshots and tables below were captured before those fixes.', '');
 
 for (const r of inv.results) {
   lines.push(`## ${r.name}`, '');
