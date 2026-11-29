@@ -47,6 +47,9 @@ const BACKEND_COOLDOWN_MS = 60000;
 const READ_TIMEOUT_MS = 2500;
 const WRITE_TIMEOUT_MS = 45000;
 const SIGN_IN_TIMEOUT_MS = 30000;
+const SERVER_NOT_RESPONDING_MESSAGE = 'The server is not responding right now. Try again in a minute.';
+const SERVER_SLOW_MESSAGE = 'The server is taking longer than expected. Try again in a moment.';
+const SERVER_UNREACHABLE_MESSAGE = 'We could not reach the server. Check your connection and try again.';
 
 function isBackendUnreachable(err: unknown): boolean {
   return err instanceof ApiError && err.unreachable;
@@ -132,9 +135,11 @@ async function getOrFetchCsrfToken(): Promise<string> {
       inMemoryCsrfToken = data.csrf_token;
       return inMemoryCsrfToken;
     }
-  } catch {
-    backendApiAvailable = false;
-    lastBackendCheck = Date.now();
+  } catch (err: any) {
+    if (err?.name !== 'AbortError') {
+      backendApiAvailable = false;
+      lastBackendCheck = Date.now();
+    }
   }
   return '';
 }
@@ -150,7 +155,7 @@ export function invalidateFrontDeskCache() {
 
 async function req<T = any>(path: string, { method = 'GET', body, slowWrite = false, timeoutMs, raw = false }: { method?: string; body?: any; slowWrite?: boolean; timeoutMs?: number; raw?: boolean } = {}): Promise<T> {
   if (backendApiAvailable === false && Date.now() - lastBackendCheck < BACKEND_COOLDOWN_MS) {
-    throw new ApiError(503, 'Backend temporarily unavailable — routing to Supabase', undefined, true);
+    throw new ApiError(503, SERVER_NOT_RESPONDING_MESSAGE, undefined, true);
   }
 
   const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
@@ -218,12 +223,16 @@ async function req<T = any>(path: string, { method = 'GET', body, slowWrite = fa
       signal: controller.signal,
     });
   } catch (err: any) {
-    if (slowWrite && err?.name === 'AbortError') {
-      throw new ApiError(504, 'The server took too long to respond. Refresh the page to check whether the change was saved.', err);
+    if (err?.name === 'AbortError') {
+      // A timeout is not proof the server is down, so it does not block later requests.
+      if (slowWrite) {
+        throw new ApiError(504, 'The server took too long to respond. Refresh the page to check whether the change was saved.', err);
+      }
+      throw new ApiError(504, SERVER_SLOW_MESSAGE, err, true);
     }
     backendApiAvailable = false;
     lastBackendCheck = Date.now();
-    throw new ApiError(504, 'API request timed out or network error — falling back to Supabase', err, true);
+    throw new ApiError(504, SERVER_UNREACHABLE_MESSAGE, err, true);
   } finally {
     clearTimeout(timeoutId);
   }
@@ -232,7 +241,7 @@ async function req<T = any>(path: string, { method = 'GET', body, slowWrite = fa
   if (contentType.includes('text/html')) {
     backendApiAvailable = false;
     lastBackendCheck = Date.now();
-    throw new ApiError(404, 'Static host HTML fallback — routing to Supabase', undefined, true);
+    throw new ApiError(404, SERVER_NOT_RESPONDING_MESSAGE, undefined, true);
   }
 
   const csrfHeader = res.headers.get('x-csrf-token');
@@ -252,7 +261,7 @@ async function req<T = any>(path: string, { method = 'GET', body, slowWrite = fa
       : errorBody.code === 'NGWF_THREAT_BLOCKED'
         ? 'The security firewall flagged text in this request. Remove code-like text from the fields and try again.'
         : null;
-    throw new ApiError(res.status, firewallMessage || errorBody.detail || errorBody.message || errorBody.error || `HTTP ${res.status} error`, errorBody, gatewayDown);
+    throw new ApiError(res.status, firewallMessage || errorBody.detail || errorBody.message || errorBody.error || (gatewayDown ? SERVER_NOT_RESPONDING_MESSAGE : `HTTP ${res.status} error`), errorBody, gatewayDown);
   }
 
   backendApiAvailable = true;
@@ -631,10 +640,10 @@ export const api = {
 
   // Client User Sign-Up & Registration
   checkDuplicate: (body: { email?: string; phone?: string }) => req<{ isDuplicate: boolean; field?: 'email' | 'phone'; message?: string }>('/auth/check-duplicate', { method: 'POST', body }),
-  initiateSignup: (body: any) => req('/auth/signup/initiate', { method: 'POST', body }),
-  confirmSignup2FA: (email: string, code: string, password: string) => req('/auth/signup/confirm-2fa', { method: 'POST', body: { email, code, password } }),
-  resendSignup2FA: (email: string) => req('/auth/signup/resend-2fa', { method: 'POST', body: { email } }),
-  expireSignup: (email: string) => req('/auth/signup/expire-unconfirmed', { method: 'POST', body: { email } }),
+  initiateSignup: (body: any) => req('/auth/signup/initiate', { method: 'POST', body, timeoutMs: WRITE_TIMEOUT_MS }),
+  confirmSignup2FA: (email: string, code: string, password: string) => req('/auth/signup/confirm-2fa', { method: 'POST', body: { email, code, password }, timeoutMs: WRITE_TIMEOUT_MS }),
+  resendSignup2FA: (email: string) => req('/auth/signup/resend-2fa', { method: 'POST', body: { email }, timeoutMs: WRITE_TIMEOUT_MS }),
+  expireSignup: (email: string) => req('/auth/signup/expire-unconfirmed', { method: 'POST', body: { email }, timeoutMs: WRITE_TIMEOUT_MS }),
 
   // Real Guest Messaging & Concierge Conversations
   conversations: async () => {
