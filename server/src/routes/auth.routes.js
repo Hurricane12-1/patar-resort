@@ -777,10 +777,6 @@ r.post('/auth/signup/confirm-2fa',
         ...(prof || record.profile),
         role: 'customer',
       },
-      credentials: {
-        email: cleanEmail,
-        password: record.password,
-      },
     });
   }));
 

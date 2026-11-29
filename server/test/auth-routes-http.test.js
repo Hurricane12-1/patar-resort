@@ -155,6 +155,41 @@ describe('accounts still waiting for their 6-digit code', () => {
   });
 });
 
+describe('POST /auth/signup/confirm-2fa', () => {
+  test('finishes the account and never sends the password back', async () => {
+    const email = 'newresident@example.com';
+    await redis.set(`signup_2fa:${email}`, {
+      code: '246810',
+      email,
+      username: 'newresident',
+      password: 'LongEnough1',
+      userId: 'new-resident-1',
+      profile: {
+        username: 'newresident',
+        first_name: 'Nia',
+        middle_name: '',
+        last_name: 'Resident',
+        full_name: 'Nia Resident',
+        phone: '',
+        address: '',
+        city: '',
+        emergency_contact: '',
+        provider: 'email',
+      },
+      attempts: 0,
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 60000,
+      confirmed: false,
+    }, 60);
+
+    const res = await post('/auth/signup/confirm-2fa', { email, code: '246810' });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.finalized, true);
+    assert.equal(res.body.credentials, undefined);
+    assert.equal(JSON.stringify(res.body).includes('LongEnough1'), false);
+  });
+});
+
 describe('POST /auth/forgot-password', () => {
   test('answers an unknown address exactly like a known one and sends nothing', async () => {
     const first = await post('/auth/forgot-password', { email: 'nobody-one@example.com' });
