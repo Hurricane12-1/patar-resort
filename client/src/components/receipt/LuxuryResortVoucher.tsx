@@ -2,6 +2,20 @@ import React from 'react';
 import { VoucherData } from './receiptTypes';
 import { VoucherBarcode } from './VoucherBarcode';
 import { computeOfficialReceipt, officialReceiptNo, RESORT_TAX_PROFILE, formatTaxPeso } from '../../lib/taxInvoice';
+import { describeVoucherPayment, type PaymentTone, type ReservationTone } from '../../lib/voucherPayment';
+
+const PAYMENT_BOX: Record<PaymentTone, { box: string; icon: string; amount: string }> = {
+  paid: { box: 'border-emerald-500/30 bg-emerald-950/40 text-emerald-300', icon: 'fas fa-shield-check text-emerald-400', amount: 'text-emerald-300' },
+  due: { box: 'border-amber-500/30 bg-amber-950/30 text-amber-200', icon: 'fas fa-hand-holding-dollar text-amber-400', amount: 'text-amber-300' },
+  neutral: { box: 'border-slate-500/30 bg-slate-800/40 text-slate-200', icon: 'fas fa-circle-info text-slate-400', amount: 'text-slate-200' },
+  refund: { box: 'border-rose-500/30 bg-rose-950/40 text-rose-200', icon: 'fas fa-rotate-left text-rose-300', amount: 'text-rose-200' },
+};
+
+const RESERVATION_LOOK: Record<ReservationTone, { text: string; icon: string }> = {
+  good: { text: 'text-emerald-400', icon: 'fa-circle-check' },
+  wait: { text: 'text-amber-300', icon: 'fa-clock' },
+  bad: { text: 'text-rose-300', icon: 'fa-circle-xmark' },
+};
 
 interface LuxuryResortVoucherProps {
   voucher: VoucherData;
@@ -41,6 +55,8 @@ export const LuxuryResortVoucher: React.FC<LuxuryResortVoucherProps> = ({
   }, [voucher.checkOut]);
 
   const nightlyRate = Math.round(voucher.totalAmount / Math.max(1, voucher.nights));
+  const pay = describeVoucherPayment(voucher);
+  const reservationLook = RESERVATION_LOOK[pay.reservation.tone];
 
   return (
     <div
@@ -93,8 +109,8 @@ export const LuxuryResortVoucher: React.FC<LuxuryResortVoucherProps> = ({
         </div>
 
         <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-[11px] text-slate-300">
-          <span className="flex items-center gap-1.5 text-emerald-400 font-semibold tracking-wide">
-            <i className="fas fa-circle-check text-xs" /> Official Confirmed Reservation
+          <span className={`flex items-center gap-1.5 font-semibold tracking-wide ${reservationLook.text}`}>
+            <i className={`fas ${reservationLook.icon} text-xs`} /> {pay.reservation.label}
           </span>
           <span className="font-mono text-[10px] text-slate-400">
             Coordinates: 16.3042° N, 119.7821° E
@@ -235,33 +251,23 @@ export const LuxuryResortVoucher: React.FC<LuxuryResortVoucherProps> = ({
             );
           })()}
 
-          {/* 50% DOWNPAYMENT PAID */}
-          <div className="flex items-center justify-between rounded-xl bg-emerald-950/40 border border-emerald-500/30 px-3.5 py-2.5 text-emerald-300">
-            <div className="flex items-center gap-2">
-              <i className="fas fa-shield-check text-emerald-400" />
-              <div>
-                <span className="block font-semibold">50% Downpayment (Verified)</span>
-                <span className="text-[10px] opacity-80">Secured via {voucher.paymentMethod}</span>
+          {[pay.downpayment, pay.balance].map((row, index) => {
+            const look = PAYMENT_BOX[row.tone];
+            return (
+              <div key={index} className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 ${look.box}`}>
+                <div className="flex items-center gap-2">
+                  <i className={look.icon} />
+                  <div>
+                    <span className="block font-semibold">{row.title}</span>
+                    <span className="text-[10px] opacity-80">{row.note}</span>
+                  </div>
+                </div>
+                <span className={`font-serif text-base font-bold ${look.amount}`}>
+                  {peso(row.amount)}
+                </span>
               </div>
-            </div>
-            <span className="font-serif text-base font-bold text-emerald-300">
-              {peso(voucher.downpaymentAmount)}
-            </span>
-          </div>
-
-          {/* 70% BALANCE DUE UPON ARRIVAL */}
-          <div className="flex items-center justify-between rounded-xl bg-amber-950/30 border border-amber-500/30 px-3.5 py-2.5 text-amber-200">
-            <div className="flex items-center gap-2">
-              <i className="fas fa-hand-holding-dollar text-amber-400" />
-              <div>
-                <span className="block font-semibold">70% Balance Due Upon Arrival</span>
-                <span className="text-[10px] opacity-80">Payable at Front Desk check-in (Cash / GCash / Card)</span>
-              </div>
-            </div>
-            <span className="font-serif text-base font-bold text-amber-300">
-              {peso(voucher.balanceAmount)}
-            </span>
-          </div>
+            );
+          })}
         </div>
       </div>
 

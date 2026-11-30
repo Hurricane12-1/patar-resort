@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { VoucherData } from './receiptTypes';
+import { describeVoucherPayment } from '../../lib/voucherPayment';
 
 interface ReceiptActionsProps {
   voucher: VoucherData;
@@ -13,6 +14,7 @@ export const ReceiptActions: React.FC<ReceiptActionsProps> = ({
   onViewBookings,
 }) => {
   const [copied, setCopied] = useState(false);
+  const pay = describeVoucherPayment(voucher);
 
   const handlePrint = () => {
     window.print();
@@ -26,8 +28,8 @@ export const ReceiptActions: React.FC<ReceiptActionsProps> = ({
       `Room: ${voucher.roomName} (${voucher.roomCategory || 'Beachfront Suite'})`,
       `Stay: ${voucher.checkIn} → ${voucher.checkOut} (${voucher.nights} Nights)`,
       `Total Amount: ₱${voucher.totalAmount.toLocaleString()}`,
-      `50% Downpayment Paid: ₱${voucher.downpaymentAmount.toLocaleString()} (${voucher.paymentMethod})`,
-      `50% Check-in Balance: ₱${voucher.balanceAmount.toLocaleString()}`,
+      pay.summary.downpayment,
+      pay.summary.balance,
       `Location: Patar Beach, Bolinao, Pangasinan`,
       `Front Desk Hotline: +63 900 555 0123`,
     ].join('\n');
@@ -57,7 +59,7 @@ export const ReceiptActions: React.FC<ReceiptActionsProps> = ({
       `=============================================================`,
       ``,
       `BOOKING REFERENCE : ${voucher.reference}`,
-      `STATUS            : CONFIRMED & GUARANTEED (50% DEPOSIT PAID)`,
+      `STATUS            : ${pay.itinerary.status}`,
       `DATE OF ISSUE     : ${new Date(voucher.createdAt || Date.now()).toLocaleDateString()}`,
       ``,
       `[GUEST DETAILS]`,
@@ -75,8 +77,8 @@ export const ReceiptActions: React.FC<ReceiptActionsProps> = ({
       ``,
       `[BILLING & PAYMENT BREAKDOWN]`,
       `Total Room Rate   : PHP ${voucher.totalAmount.toLocaleString()}`,
-      `50% Downpayment   : PHP ${voucher.downpaymentAmount.toLocaleString()} [PAID via ${voucher.paymentMethod}]`,
-      `50% Due at Checkin: PHP ${voucher.balanceAmount.toLocaleString()} [PAYABLE UPON ARRIVAL]`,
+      pay.itinerary.downpayment,
+      pay.itinerary.balance,
       ``,
       `[INCLUSIONS & PERKS]`,
       `✦ High-speed Coastal Wi-Fi throughout resort`,

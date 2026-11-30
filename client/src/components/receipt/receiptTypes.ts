@@ -1,3 +1,5 @@
+import { stayPayment, type PaymentState } from '../../lib/stayPayment.ts';
+
 export interface VoucherData {
   id?: string;
   reference: string;
@@ -12,7 +14,10 @@ export interface VoucherData {
   guests?: number | string;
   totalAmount: number;
   downpaymentAmount: number;
+  /** What is still due at check-in, after the downpayment. 0 once the stay is paid in full or refunded. */
   balanceAmount: number;
+  paymentState: PaymentState;
+  amountPaid: number;
   paymentMethod?: string;
   status?: 'confirmed' | 'pending' | 'checked_in' | 'completed' | 'cancelled';
   createdAt?: string;
@@ -36,7 +41,13 @@ export function normalizeVoucherData(raw: any): VoucherData {
 
   const total = Number(raw?.total_price || raw?.total_amount || raw?.total_php || raw?.totalAmount || 0);
   const downpayment = Number(raw?.downpayment_php || raw?.downpaymentAmount || Math.round(total * 0.5));
-  const balance = Math.max(0, total - downpayment);
+  const payment = stayPayment({
+    payment_status: raw?.payment_status ?? raw?.paymentStatus,
+    total_php: total,
+    downpayment_php: downpayment,
+  });
+  const settled = payment.state === 'paid' || payment.state === 'refund_pending' || payment.state === 'refunded';
+  const balance = settled ? 0 : Math.max(0, total - downpayment);
 
   const roomTitle = raw?.roomName || raw?.rooms?.name || raw?.room_name || 'Beachfront Suite';
   const guest = raw?.guest_name || raw?.guestName || raw?.profiles?.full_name || 'Valued Resident';
@@ -56,6 +67,8 @@ export function normalizeVoucherData(raw: any): VoucherData {
     totalAmount: total,
     downpaymentAmount: downpayment,
     balanceAmount: balance,
+    paymentState: payment.state,
+    amountPaid: payment.paid,
     paymentMethod: raw?.paymentMethod || raw?.payment_method || 'GCash / Bank Transfer',
     status: raw?.status || 'confirmed',
     createdAt: raw?.created_at || raw?.createdAt || new Date().toISOString(),
