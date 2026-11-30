@@ -145,6 +145,16 @@ export const joiSchemas = {
     }),
   }),
 
+  sendSignupCode: Joi.object({
+    email: Joi.string().email().required().messages({
+      'string.email': 'A valid email address is required',
+      'any.required': 'Account email is required',
+    }),
+    channel: Joi.string().valid('email', 'sms').required().messages({
+      'any.only': 'Choose email or text message',
+      'any.required': 'Choose email or text message',
+    }),
+  }),
   resendSignup2FA: Joi.object({
     email: Joi.string().email().required().messages({
       'string.email': 'A valid email address is required',

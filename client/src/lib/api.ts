@@ -642,6 +642,7 @@ export const api = {
   checkDuplicate: (body: { email?: string; phone?: string }) => req<{ isDuplicate: boolean; field?: 'email' | 'phone'; message?: string }>('/auth/check-duplicate', { method: 'POST', body }),
   initiateSignup: (body: any) => req('/auth/signup/initiate', { method: 'POST', body, timeoutMs: WRITE_TIMEOUT_MS }),
   confirmSignup2FA: (email: string, code: string, password: string) => req('/auth/signup/confirm-2fa', { method: 'POST', body: { email, code, password }, timeoutMs: WRITE_TIMEOUT_MS }),
+  sendSignupCode: (email: string, channel: 'email' | 'sms') => req('/auth/signup/send-code', { method: 'POST', body: { email, channel }, timeoutMs: WRITE_TIMEOUT_MS }),
   resendSignup2FA: (email: string) => req('/auth/signup/resend-2fa', { method: 'POST', body: { email }, timeoutMs: WRITE_TIMEOUT_MS }),
   expireSignup: (email: string) => req('/auth/signup/expire-unconfirmed', { method: 'POST', body: { email }, timeoutMs: WRITE_TIMEOUT_MS }),
 

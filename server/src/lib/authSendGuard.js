@@ -11,6 +11,7 @@ const DAY = 24 * HOUR;
 export const SEND_POLICIES = {
   recovery: { sendsMail: true, address: { max: 3, windowMs: 15 * MINUTE }, cooldownMs: 60 * SECOND, ip: { max: 10, windowMs: HOUR } },
   signup: { sendsMail: true, address: { max: 4, windowMs: 15 * MINUTE }, cooldownMs: 25 * SECOND, ip: { max: 15, windowMs: HOUR } },
+  'signup-code': { sendsMail: true, address: { max: 6, windowMs: 15 * MINUTE }, cooldownMs: 25 * SECOND, ip: { max: 20, windowMs: HOUR } },
   'login-code': { sendsMail: true, address: { max: 4, windowMs: 15 * MINUTE }, cooldownMs: 25 * SECOND, ip: { max: 15, windowMs: HOUR } },
   register: { address: { max: 3, windowMs: 15 * MINUTE }, ip: { max: 8, windowMs: HOUR } },
   expire: { ip: { max: 20, windowMs: HOUR } },

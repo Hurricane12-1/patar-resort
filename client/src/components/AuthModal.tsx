@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAuth, generateAccountEmail, to11Digits } from '../context/AuthContext.tsx';
 import { api } from '../lib/api.ts';
 import { toast } from './Toasts.tsx';
+import SignupChannelPicker from './SignupChannelPicker.tsx';
 
 export default function AuthModal() {
   const {
@@ -34,6 +35,10 @@ export default function AuthModal() {
   const [signupPassword, setSignupPassword] = useState('');
   const [signupName, setSignupName] = useState('');
   const [signupCode, setSignupCode] = useState('');
+  const [signupChannels, setSignupChannels] = useState<{ email: string; sms: string | null } | null>(null);
+  const [signupChannel, setSignupChannel] = useState<'email' | 'sms'>('email');
+  const [showChannelPicker, setShowChannelPicker] = useState(false);
+  const [channelBusy, setChannelBusy] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [confirmationTimeLeft, setConfirmationTimeLeft] = useState(600); // 10-minute confirmation window
   const [confirmationExpiredMsg, setConfirmationExpiredMsg] = useState('');
@@ -283,14 +288,9 @@ export default function AuthModal() {
         setSignupEmail(targetEmail);
         setSignupPassword(f.password);
         setSignupName(fullName);
-        if (res?.otp_preview) {
-          setLatestOtpPreview(res.otp_preview);
-        }
-        setMode('2fa');
-        setSignupCode('');
-        setConfirmationTimeLeft(600); // 10-minute countdown
-        setResendCooldown(30);
-        toast(res.message || 'Code sent. You have 10 minutes to confirm.');
+        setSignupChannels(res.channels || null);
+        setShowChannelPicker(true);
+        toast(res.message || 'Choose where to receive your code.');
       }
     } catch (err: any) {
       toast(err.message, true);
@@ -334,12 +334,34 @@ export default function AuthModal() {
     }
   }
 
+  // Send the sign-up code to the channel the customer picked, then show the code entry
+  async function pickSignupChannel(channel: 'email' | 'sms') {
+    setChannelBusy(true);
+    try {
+      const res = await api.sendSignupCode(signupEmail, channel);
+      setSignupChannel(channel);
+      setShowChannelPicker(false);
+      if (res?.otp_preview) {
+        setLatestOtpPreview(res.otp_preview);
+      }
+      setMode('2fa');
+      setSignupCode('');
+      setConfirmationTimeLeft(600); // 10-minute countdown
+      setResendCooldown(30);
+      toast(res.message || 'Code sent. You have 10 minutes to confirm.');
+    } catch (err: any) {
+      toast(err.message, true);
+    } finally {
+      setChannelBusy(false);
+    }
+  }
+
   // Resend 2FA Confirmation Code
   async function handleResendSignup2FA() {
     if (resendCooldown > 0) return;
     setBusy(true);
     try {
-      const res = await api.resendSignup2FA(signupEmail);
+      const res = await api.sendSignupCode(signupEmail, signupChannel);
       if (res?.otp_preview) {
         setLatestOtpPreview(res.otp_preview);
       }
@@ -1052,6 +1074,14 @@ export default function AuthModal() {
           {/* ============================================================ */}
           {/* MODE: 2FA CONFIRMATION STEP BEFORE ACCOUNT FINALIZATION */}
           {/* ============================================================ */}
+          {showChannelPicker && signupChannels && (
+            <SignupChannelPicker
+              channels={signupChannels}
+              busy={channelBusy}
+              onChoose={pickSignupChannel}
+              onClose={() => setShowChannelPicker(false)}
+            />
+          )}
           {mode === '2fa' && (
             <div style={{ marginTop: 4 }}>
               {/* 10-MINUTE CONFIRMATION COUNTDOWN */}

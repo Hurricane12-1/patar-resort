@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.tsx';
 import { api } from '../lib/api.ts';
 import { toast } from './Toasts.tsx';
+import SignupChannelPicker from './SignupChannelPicker.tsx';
 import PolicyDialog from './PolicyDialog.tsx';
 import type { PolicyKind } from './PolicyDialog.tsx';
 import '../styles/resident-login.css';
@@ -39,6 +40,9 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
   const [termsAgreed, setTermsAgreed] = useState(false);
   const [signupLoading, setSignupLoading] = useState(false);
   const [signupCode, setSignupCode] = useState('');
+  const [signupChannels, setSignupChannels] = useState<{ email: string; sms: string | null } | null>(null);
+  const [showChannelPicker, setShowChannelPicker] = useState(false);
+  const [channelBusy, setChannelBusy] = useState(false);
   const [signupCodeNotice, setSignupCodeNotice] = useState('');
   const [confirmationTimeLeft, setConfirmationTimeLeft] = useState(0);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -195,16 +199,32 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
         last_name: lastName.trim(),
         phone: cleanPhone,
       });
+      setSignupChannels(res?.channels || null);
+      setShowChannelPicker(true);
+      toast(res?.message || 'Choose where to receive your code.');
+    } catch (err: any) {
+      toast(err.message || 'Account registration failed. Please check your details.', true);
+    } finally {
+      setSignupLoading(false);
+    }
+  };
+
+  // Send the sign-up code to the channel the customer picked, then show the code entry
+  const pickSignupChannel = async (channel: 'email' | 'sms') => {
+    setChannelBusy(true);
+    try {
+      const res = await api.sendSignupCode(signupEmail.trim(), channel);
+      setShowChannelPicker(false);
       setLatestOtpPreview(res?.otp_preview || '');
       setSignupCode('');
       setConfirmationTimeLeft(SIGNUP_CODE_SECONDS);
       setResendCooldown(30);
       setMode('signup-code');
-      toast(`We sent a 6-digit code to ${signupEmail.trim()}. Enter it within 10 minutes to finish creating your account.`);
+      toast(res?.message || 'Code sent. You have 10 minutes to confirm.');
     } catch (err: any) {
-      toast(err.message || 'Account registration failed. Please check your details.', true);
+      toast(err.message || 'The code could not be sent. Please try again.', true);
     } finally {
-      setSignupLoading(false);
+      setChannelBusy(false);
     }
   };
 
@@ -850,6 +870,14 @@ export default function ResidentLogin({ returnTo = '/user' }: ResidentLoginProps
           {/* ============================================================ */}
           {/* MODE: CONFIRM A NEW ACCOUNT WITH THE 6-DIGIT CODE            */}
           {/* ============================================================ */}
+          {showChannelPicker && signupChannels && (
+            <SignupChannelPicker
+              channels={signupChannels}
+              busy={channelBusy}
+              onChoose={pickSignupChannel}
+              onClose={() => setShowChannelPicker(false)}
+            />
+          )}
           {mode === 'signup-code' && (
             <div className="rl-recovery-box">
               <button

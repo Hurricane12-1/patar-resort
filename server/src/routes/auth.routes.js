@@ -6,7 +6,8 @@ import { asyncH, ApiError } from '../middleware/errors.js';
 import { validateJoi, joiSchemas } from '../middleware/joiValidation.js';
 import { admin, userClient } from '../lib/supabase.js';
 import { redis } from '../lib/redis.js';
-import { pingSMS } from '../lib/sms.js';
+import { pingSMS, sendSignupText } from '../lib/sms.js';
+import { maskEmail, maskPhone } from '../lib/contactMask.js';
 import { notifyStaff } from '../lib/notify.js';
 import { sendRecoveryOTP, sendPasswordResetSuccess, sendSignup2FAOTP, sendWelcomeClientEmail } from '../lib/mailer.js';
 import { logAuditEvent } from '../lib/auditLogger.js';
@@ -459,32 +460,74 @@ r.post('/auth/signup/initiate',
     };
     await redis.set(cacheKey, record, SIGNUP_CODE_TTL_SECONDS);
 
-    try {
-      await sendSignup2FAOTP({ to: cleanEmail, code, name: fullName, provider });
-    } catch (err) {
-      await redis.del(cacheKey);
-      console.warn(`[Sign-up] Code email not sent to ${cleanEmail}:`, err.message);
-      throw new ApiError(503, SIGNUP_EMAIL_FAILED_MESSAGE);
-    }
-
-    // The text message goes out too, unless this number was already texted too often
-    const textSent = Boolean(normPhone) && authSendGuard.consumePhone({ phone: normPhone }).allowed;
-    if (textSent) {
-      pingSMS({
-        profileId: 'client-signup',
-        toPhone: phone,
-        body: `Rock View Beach Resort: Your client account confirmation code is ${code}. Valid for 10 minutes.`,
-        record: false,
-      }).catch(() => {});
-    }
-
     return res.json({
       success: true,
-      message: `We sent a 6-digit code to ${cleanEmail}. Enter it within 10 minutes to finish creating your account.`,
+      message: 'Choose where to receive your 6-digit code: your email or your mobile number.',
       email: cleanEmail,
       provider,
       expires_in_seconds: SIGNUP_CODE_TTL_SECONDS,
-      channel: textSent ? 'email_and_sms' : 'email',
+      channels: {
+        email: maskEmail(cleanEmail),
+        sms: normPhone ? maskPhone(normPhone) : null,
+      },
+      ...devOtpPreview(code),
+    });
+  }));
+
+/**
+ * Step 1b: Send the code already held for this sign-up to the channel the customer chose.
+ */
+r.post('/auth/signup/send-code',
+  validateJoi(joiSchemas.sendSignupCode),
+  asyncH(async (req, res) => {
+    const { email, channel } = req.body;
+    const cleanEmail = email.trim().toLowerCase();
+    const cacheKey = `signup_2fa:${cleanEmail}`;
+
+    const record = await redis.get(cacheKey);
+    if (!record || Date.now() > record.expiresAt) {
+      await redis.del(cacheKey);
+      throw new ApiError(400, SIGNUP_EXPIRED_MESSAGE);
+    }
+    enforceSendLimit(req, res, { kind: 'signup-code', email: cleanEmail });
+
+    const { code, profile } = record;
+    if (channel === 'sms') {
+      if (!profile?.phone) {
+        throw new ApiError(400, 'No mobile number was entered for this sign-up. Choose email instead.');
+      }
+      if (!authSendGuard.consumePhone({ phone: profile.phone }).allowed) {
+        throw new ApiError(429, 'Too many texts to this number. Please try again later.');
+      }
+      try {
+        await sendSignupText({
+          toPhone: profile.phone,
+          body: `Rock View Beach Resort: Your client account confirmation code is ${code}. Valid for 10 minutes.`,
+        });
+      } catch (err) {
+        console.warn(`[Sign-up] Code text not sent to ${maskPhone(profile.phone)}:`, err.message);
+        throw new ApiError(503, 'We could not text your code just now. Please try again in a few minutes, or choose email.');
+      }
+      return res.json({
+        success: true,
+        channel: 'sms',
+        message: `We sent a 6-digit code by text to ${maskPhone(profile.phone)}. Enter it within 10 minutes.`,
+        expires_in_seconds: SIGNUP_CODE_TTL_SECONDS,
+        ...devOtpPreview(code),
+      });
+    }
+
+    try {
+      await sendSignup2FAOTP({ to: cleanEmail, code, name: profile?.full_name || 'Guest', provider: profile?.provider || 'email' });
+    } catch (err) {
+      console.warn(`[Sign-up] Code email not sent to ${cleanEmail}:`, err.message);
+      throw new ApiError(503, SIGNUP_EMAIL_FAILED_MESSAGE);
+    }
+    return res.json({
+      success: true,
+      channel: 'email',
+      message: `We sent a 6-digit code to ${maskEmail(cleanEmail)}. Enter it within 10 minutes.`,
+      expires_in_seconds: SIGNUP_CODE_TTL_SECONDS,
       ...devOtpPreview(code),
     });
   }));

@@ -156,14 +156,32 @@ describe('accounts still waiting for their 6-digit code', () => {
 });
 
 describe('POST /auth/signup/initiate', () => {
-  test('holds the sign-up without saving any account, and sends the code', async () => {
+  test('holds the sign-up without saving any account or sending a code, and offers the channels', async () => {
     const res = await post('/auth/signup/initiate', newGuest('held@example.com'));
     assert.equal(res.status, 200);
     assert.equal(res.body.expires_in_seconds, 600);
+    assert.match(res.body.channels.email, /^he\*+@example\.com$/);
+    assert.equal(res.body.channels.sms, '0917*****67');
     assert.deepEqual(fake.writes, []);
     const held = await redis.get('signup_2fa:held@example.com');
     assert.ok(held?.passwordHash?.startsWith('scrypt:'));
     assert.equal(held.password, undefined);
+  });
+});
+
+describe('POST /auth/signup/send-code', () => {
+  test('sends the held code to the channel the customer chose, and writes nothing', async () => {
+    assert.equal((await post('/auth/signup/initiate', newGuest('choose@example.com'))).status, 200);
+    const byEmail = await post('/auth/signup/send-code', { email: 'choose@example.com', channel: 'email' });
+    assert.equal(byEmail.status, 200);
+    assert.equal(byEmail.body.channel, 'email');
+    assert.deepEqual(fake.writes, []);
+  });
+
+  test('refuses a text when no mobile number was entered', async () => {
+    assert.equal((await post('/auth/signup/initiate', { ...newGuest('nophone@example.com'), phone: '' })).status, 200);
+    const res = await post('/auth/signup/send-code', { email: 'nophone@example.com', channel: 'sms' });
+    assert.equal(res.status, 400);
   });
 });
 

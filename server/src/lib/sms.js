@@ -6,6 +6,14 @@ import { insertNotification } from './notifications.js';
 
 const client = smsEnabled ? twilioPkg(env.TWILIO_ACCOUNT_SID, env.TWILIO_AUTH_TOKEN) : null;
 
+// Sends a sign-up code by text and throws on failure, so the caller can tell the customer.
+export async function sendSignupText({ toPhone, body }) {
+  if (httpsmsEnabled) return sendViaHttpSms({ to: toPhone, body });
+  if (client) return client.messages.create({ to: toPhone, from: env.TWILIO_FROM, body });
+  console.log(`[sms:dev] → ${toPhone}: ${body}`);
+  return { simulated: true };
+}
+
 // Pass record: false for one-time codes, so the code is sent but never written to the notifications table.
 export async function pingSMS({ profileId, reservationId = null, toPhone, body, record = true }) {
   if (!toPhone) return null;
