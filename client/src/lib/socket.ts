@@ -18,7 +18,7 @@ const isLocalHost =
 export const SOCKET_BASE =
   isLocalHost && rawSocketBase.includes('localhost')
     ? '/'
-    : rawSocketBase || (typeof window !== 'undefined' && window.location.hostname.includes('pages.dev') ? 'https://patar-resort.onrender.com' : '/');
+    : rawSocketBase || '/';
 
 let socket: any = null;
 export function getSocket(token?: string) {

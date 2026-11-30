@@ -7,7 +7,7 @@
  */
 
 const rawBase = (import.meta.env.VITE_API_URL || '').trim();
-const API_BASE = (rawBase || (typeof window !== 'undefined' && window.location.hostname.includes('pages.dev') ? 'https://patar-resort.onrender.com' : '')).replace(/\/+$/, '');
+const API_BASE = rawBase.replace(/\/+$/, '');
 
 export interface RestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

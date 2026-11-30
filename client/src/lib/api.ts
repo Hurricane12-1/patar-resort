@@ -37,7 +37,7 @@ const isLocalHost = typeof window !== 'undefined' &&
 export const API_BASE = (
   isLocalHost
     ? (rawApiBase && !rawApiBase.includes('localhost') ? rawApiBase : '')
-    : (rawApiBase || (typeof window !== 'undefined' && window.location.hostname.includes('pages.dev') ? 'https://patar-resort.onrender.com' : ''))
+    : rawApiBase
 );
 
 let inMemoryCsrfToken = '';
