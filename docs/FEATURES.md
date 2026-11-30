@@ -25,7 +25,7 @@ What has been checked:
 | Help, chat, and requests | Working |
 | Tools for staff | Built. Not yet reviewed on the live website. |
 | Tools for the owner and administrators | Built. Not yet reviewed on the live website. |
-| Money, accounting, and forecasting | Built. Real online payments are paused, and the tax registration details still need to be entered. |
+| Money, accounting, and forecasting | Built. Real online payments are paused, the tax registration details still need to be entered, and the printed receipt always shows the stay as paid in full. |
 | Messages and alerts | Built. Email is not switched on for the live website yet. |
 | Safety and privacy | Working |
 
@@ -181,7 +181,7 @@ The system handles guest payments, keeps the resort's books, and estimates upcom
 - **Revenue forecast.** For this month and next month it estimates revenue and occupancy from the nights already booked, how fast bookings have been arriving lately, and how far ahead guests usually book. It shows a low, expected, and high figure and explains the factors behind the numbers. Tested against past months, it was closer than the previous method (18% average error against 25%).
 - **What-if forecast.** A normal month, a holiday surge (45% busier), a long weekend (25% busier), or a rainy slowdown (35% quieter), based on the last 90 days.
 - **Logbook import.** A helper reads pasted notes from the resort's paper logbook and turns them into reservations after checking that the room is free.
-- **Receipts.** Guests receive vouchers, and the system can produce a tax invoice for VAT or non-VAT businesses. The resort's official tax registration details still need to be entered before real receipts are issued.
+- **Receipts.** Guests receive vouchers, and the system can produce a tax invoice for VAT or non-VAT businesses. The resort's official tax registration details still need to be entered before real receipts are issued. The printed receipt in the administrator area currently always shows the stay as paid in full (see Still being finalized).
 
 ## Messages and alerts
 
@@ -214,6 +214,7 @@ These features are built, but they are not switched on yet, or they need details
 | Real online payments | Paused for now. Payments run in test mode. |
 | Email | Not switched on for the live website, so emailed codes and confirmations do not arrive. Creating a new account needs the emailed code, so it waits on this. Signing in with a password, Google, or Facebook does not depend on it. |
 | Tax receipts | The resort's official tax registration details still need to be entered |
+| Printed receipt | The "Receipt & Folio" in the administrator area always shows the stay as paid in full, with nothing left to pay, even when only the downpayment has been paid. It uses ₱3,500 when a booking has no total. It needs to show the real amount paid and the real balance. |
 | Price approvals and backup tools | Built, but hidden from the administrator menu for now |
 | Saved payment methods, home address, emergency contact, and preferences | Kept on the guest's own device only, for now |
 | Digital pass and key codes | The codes are generated, but they are not connected to door locks |
@@ -222,7 +223,7 @@ These features are built, but they are not switched on yet, or they need details
 
 ## Not built yet
 
-These were planned or expected, and the system does not have them.
+These were planned or expected. The system does not have them yet, or has only part of them.
 
 | Item | What is missing |
 | :--- | :--- |
@@ -230,5 +231,12 @@ These were planned or expected, and the system does not have them.
 | Door lock connection | Key codes that open electronic door locks. |
 | Second sign-in step for staff and administrators | Staff and administrators sign in with a password only. An extra step, such as an authenticator app, is not available. |
 | Review approval and replies | A guest's review appears on the website right away. The resort has no approval step and cannot post a public reply. |
+| Guided room switch | Moving a guest to another room has no guided step. Staff change the room by editing the booking. |
+| Replacement key card record | No record is kept when a key card is replaced. |
+| Discounts | No discounts, such as senior citizen or person-with-disability discounts, are calculated. The receipt's discount line always shows ₱0.00. |
+| Low-stock warnings | A reorder level can be saved for each supply item, but nothing warns when stock falls below it. |
+| List of individual rooms | The system tracks room types and how many units each has, not a list of individual numbered rooms. A unit number chosen for a booking is saved as a note on the booking. |
+| Room cleaning steps | A room shows as needing cleaning while a housekeeping task is open, and as ready when it closes. There are no steps such as cleaning in progress or inspected. |
+| Full backup and restore | Only the accounting records can be saved and restored. |
 
-For the project team, technical documents are listed in the [documentation index](./README.md).
+For the project team, technical documents are listed in the [documentation index](./README.md), and the planning notes are in the [roadmap](./roadmap/FEATURE_ROADMAP.md).
