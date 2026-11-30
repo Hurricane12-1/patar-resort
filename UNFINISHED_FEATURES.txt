@@ -1,3 +1,10 @@
+NOTE (30 November 2026): This audit is from 20 September 2026 and is out of date.
+Several items below have since been built: the password reset (part of item 9),
+the chat assistant and saved guest chats (items 2 and 3), walk-in bookings (part
+of item 8), and the accounting books (part of item 7). For what works today and
+what is still missing, read docs/FEATURES.md and docs/roadmap/FEATURE_ROADMAP.md.
+The text below is kept as the record of that September audit.
+
 ================================================================================
            J & D BEACH HOUSE — AUDIT OF UNFINISHED & PLACEHOLDER FEATURES
 ================================================================================

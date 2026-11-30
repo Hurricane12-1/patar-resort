@@ -1,45 +1,65 @@
-# J & D Beach House — Development Roadmap & Phased Releases
+# Rock View Beach Resort: Roadmap
 
-This roadmap organizes the 14 unfinished/mock features identified in [`UNFINISHED_FEATURES.txt`](../../UNFINISHED_FEATURES.txt) into clear, incremental release phases.
+Last updated: 30 November 2026
 
----
+This page lists what the system does not do yet, one thing in the system that needs fixing, and a suggested order for the work. It is written for the owner and managers. What already works is described in [What the System Does](../FEATURES.md).
 
-## Phase 1: Core Guest Checkout & Payments (Target: v1.1.0)
+No dates are set. The resort decides the order, and the order below is a suggestion. Each item was checked against how the system is built on 30 November 2026.
 
-| Feature | Scope | Status |
-| :--- | :--- | :--- |
-| **Philippine Payment Gateway** | Integrate PayMongo / Maya / GCash API webhooks for online reservation downpayment and full payment. | 📋 Planned |
-| **Physical Room Numbers** | Create `room_units` table (Room 101, Cottage #3) and assign specific units upon check-in. | 📋 Planned |
-| **Walk-in Receptionist Form** | Front desk interface to create on-the-spot walk-in bookings and collect cash/card. | 📋 Planned |
+## Not built yet
 
----
+| Item | What is missing today |
+| :--- | :--- |
+| Phone wallet passes | A pass that a guest can add to the wallet on their phone. The digital pass works only inside the resort's own website. |
+| Door lock connection | Key codes that open electronic door locks. The codes are generated, but they are not connected to any lock. |
+| Second sign-in step | Staff and administrators sign in with a password only. An extra step, such as an authenticator app or a code sent by text message, is not available. |
+| Review approval and replies | A guest's review appears on the website right away. The resort has no approval step and cannot post a public reply. |
+| Guided room switch | Staff can edit a booking and pick another room, but nothing walks them through moving a guest who is already staying. |
+| Key card replacement record | Staff can issue a key at check-in. The system keeps no record of key cards that were lost or replaced. |
+| Discounts on receipts | The discounts line on the printed receipt is fixed at ₱0.00. The system does not work out discounts, such as those for senior citizens and PWD guests. |
+| Low-stock warnings | Each supply has a reorder level, but nothing warns staff when stock falls below it. |
+| List of physical rooms | Rooms are kept by type. When a type has several units, the booking gets a unit number. There is no list of individual rooms with floors or door numbers. |
+| Room cleaning steps | A room shows as clean and ready, or as having an open cleaning task. Steps such as cleaning in progress and inspected are not shown on the room. |
+| Restore for reservations, rooms, and accounts | The owner's area can save and restore the accounting records only, and that tool is hidden from the menu. Reservations, rooms, and accounts have no restore tool there. |
 
-## Phase 2: Invoicing, Taxation & Financial Audit (Target: v1.2.0)
+## Needs fixing
 
-| Feature | Scope | Status |
-| :--- | :--- | :--- |
-| **Official Receipt (OR) Generator** | Automatic PDF invoice generator with 12% VAT, 10% Service Charge, and SC/PWD discounts. | 📋 Planned |
-| **Live Database Ledger** | Real `transactions` table replacing static mock CSV rows in the Accounting portal. | 📋 Planned |
-| **Department Inventory CRUD** | Endpoints and UI to add items, restock quantities, and trigger low-stock alerts. | 📋 Planned |
+| Item | What happens today |
+| :--- | :--- |
+| Printed receipt always says "paid in full" | In the accounting books, the Receipt & Folio action is offered for every booking. The receipt it shows lists the whole total as paid and a balance of ₱0.00, even when the guest has paid only the downpayment. If a booking has no total, the receipt uses ₱3,500. |
 
----
+Until this is fixed, check a booking's real payment status in the accounting books before printing or handing out this receipt.
 
-## Phase 3: Conversational AI & Messaging (Target: v1.3.0)
+## Suggested order
 
-| Feature | Scope | Status |
-| :--- | :--- | :--- |
-| **LLM AI Assistant** | Upgrade `J & D Bot` with Google Gemini API for intelligent, contextual conversation. | 📋 Planned |
-| **Operator-to-Guest Live Chat** | Two-way persistent messaging between staff and guests via `chat_messages` table and Socket.io. | 📋 Planned |
-| **Transactional Email Engine** | Resend / SendGrid integration for booking confirmations and PDF receipts alongside SMS. | 📋 Planned |
+### Phase 1: Switch on what is already built
 
----
+These features exist. They need a setup step or a decision, not new building. The state of each one is listed under Still being finalized in [What the System Does](../FEATURES.md).
 
-## Phase 4: Security, Hardware & Mobile Passes (Target: v1.4.0)
+- Email on the live website (on hold). Creating a new account waits on it, because the account is made only after the guest enters the emailed code.
+- Real online payments (on hold).
+- Enter the resort's tax registration details so real receipts can be issued.
+- Fix the printed receipt (see Needs fixing).
+- Switch on the extra protection for records, which is prepared.
+- Review the staff and administrator screens on the live website.
+- Decide whether to show price approvals and the backup tools in the administrator menu.
 
-| Feature | Scope | Status |
-| :--- | :--- | :--- |
-| **Self-Service Password Reset** | Supabase Auth password reset link flow via email. | 📋 Planned |
-| **Two-Factor Authentication (2FA)** | TOTP authenticator app verification or Twilio SMS OTP verification for admin staff. | 📋 Planned |
-| **Cloudinary Direct Upload** | Server-side or unsigned direct browser uploads to Cloudinary CDN. | 📋 Planned |
-| **Smart Door Lock / Pass Integration** | Apple Wallet / Google Wallet pass generator (`.pkpass`) and electronic lock API sync. | 📋 Planned |
-| **Review Moderation Portal** | Admin panel to approve, reject, and publish official replies to guest reviews. | 📋 Planned |
+### Phase 2: Front desk and housekeeping
+
+- Guided room switch.
+- Key card replacement record.
+- Room cleaning steps.
+- Low-stock warnings.
+- List of physical rooms.
+
+### Phase 3: Reviews, discounts, and restore
+
+- Review approval and replies.
+- Discounts on receipts.
+- Restore for reservations, rooms, and accounts.
+
+### Phase 4: Extra sign-in security and phone passes
+
+- Second sign-in step for staff and administrators.
+- Phone wallet passes.
+- Door lock connection, which depends on the lock system the resort chooses.
