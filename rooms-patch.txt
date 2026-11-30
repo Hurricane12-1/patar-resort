@@ -1,0 +1,17 @@
+-- ROOMS PATCH
+-- Paste this whole file into the Supabase SQL editor and press Run.
+-- Every line is either a comment (starts with --) or a valid SQL statement, so nothing here can be pasted wrongly.
+-- If the table public.rooms does not exist, the run stops at the first statement that needs it and changes nothing.
+
+
+-- 1. Makes the database API see the rooms table again (harmless if it already does).
+notify pgrst, 'reload schema';
+
+
+-- 2. Clears the made-up 4.90 rating on rooms that have no reviews.
+--    It changes only rating_avg, and only on rows where rating_count is 0.
+update public.rooms set rating_avg = null where rating_count = 0;
+
+
+-- 3. Shows what is in the table afterwards, so you can check it.
+select name, units, rate_php, rating_avg, rating_count from public.rooms order by created_at;

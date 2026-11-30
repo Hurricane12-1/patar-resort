@@ -1,0 +1,124 @@
+ADD ROOM CHECKED AGAINST THE public.rooms TABLE
+Rock View Beach Resort - 28 Nov 2026
+=====================================================
+
+WHAT I DID
+Went through the table you pasted, rule by rule, and compared it with what the
+Add Room form and the server do when a room is saved. Rows marked FIXED are
+already changed in the code (commit pushed to main). Rows marked OK needed no
+change. Rows marked YOUR DECISION are left for you.
+
+NOTE: the server fixes need the Render server to redeploy before they work.
+
+
+1. COLUMN BY COLUMN
+-------------------
+
+name  (text, not null)
+  Form: required, but a name made only of spaces got through.
+  Server: min 2 characters, spaces counted.
+  FIXED: the name is trimmed in the form and on the server, so "  " is refused.
+
+slug  (text, not null, UNIQUE)
+  Problem: the slug was made from the name only. Two rooms with the same name,
+  or names like "Unit21" and "Unit 21", gave the same slug and the database
+  refused with a raw error ("duplicate key value violates unique constraint
+  rooms_slug_key").
+  FIXED: the server now
+    - refuses a name that already exists (any capitals, any extra spaces) with
+      the message: There is already a room or cottage called "X". Please use a
+      different name.
+    - adds -2, -3 and so on when two different names make the same slug.
+  Tested with 11 checks.
+
+description  (text, null)
+  OK. The form sends an empty text when nothing is typed.
+
+category  (text, not null, CHECK: Villa, Suite, Cottage, Breeze, Dorm, Standard)
+  The form no longer has a Category box (we removed it). The category now comes
+  from the Room / Cottage choice. The server turns it into a value the table
+  accepts: Cottage stays "Cottage"; everything else is saved as "Standard".
+  OK. Villa, Suite, Breeze and Dorm are never written by Add Room any more.
+  The nicer name (for example "Beachfront Cottage") is kept inside the
+  amenities list as a hidden tag, because the table has no place for it.
+
+capacity  (integer, not null, default 2, CHECK >= 1)
+  OK. The form needs at least 1 (and now blocks minus signs), the server
+  requires at least 1. The form stops at 20.
+
+units  (integer, not null, default 1, CHECK >= 1)
+  OK. Form 1 to 50, server at least 1.
+
+rate_php  (numeric(10,2), not null, CHECK >= 0)
+  The table allows 0 and up. The app is stricter on purpose: at least 50, whole
+  pesos only. The table cannot hold more than 99,999,999.99.
+  FIXED: a very large rate used to reach the database and fail with
+  "numeric field overflow". The form and the server now stop at 99,999,999.
+
+image_url / images  (text / text[], null)
+  Note: these two columns are NOT used. Photos are saved as hidden tags inside
+  the amenities list (__img__:link). It works, but a report that reads the
+  image columns directly would find them empty.
+
+amenities  (text[], null)
+  Holds more than amenities: photos (__img__), the type (__type__), the nicer
+  category (__cat__) and the room specifications (__spec__, as text).
+  Amenities are now empty by default for a new room (we changed that earlier),
+  so only what the admin types is saved as an amenity.
+
+is_active  (boolean, not null, default true)
+  OK.
+
+rating_avg  (numeric(3,2), null, DEFAULT 4.90)   <-- GHOST DATA
+rating_count  (integer, null, DEFAULT 0)
+  Problem: every new room was saved with a 4.90 rating that no guest gave. The
+  guest pages then showed it. The Rooms page even showed "12" reviews when the
+  count was 0 (the number 12 was typed into the code).
+  FIXED:
+    - A new room is saved with no rating and 0 reviews.
+    - The Rooms page, the home page and the booking list show a rating only
+      when the room has at least 1 review. The made-up "12" is gone.
+  NOT FIXED (needs you): rooms that already exist still hold 4.90 in the
+  database. Run this in the Supabase SQL editor if you want them cleared:
+
+      update public.rooms set rating_avg = null where rating_count = 0;
+
+created_at / updated_at / id
+  OK. Filled in by the table.
+
+
+2. OTHER THINGS THE TABLE SHOWS (YOUR DECISION)
+-----------------------------------------------
+
+a) A boat tour is stored as a room.
+   "Patar & Hundred Islands Hopping Tour" (6 units, 2,800) sits in this table
+   with category "Standard", because the category rule has no value for tours.
+   The calendar showed it as 6 fake rooms (fixed earlier by hiding tours). The
+   cleanest fix is to delete that row in Supabase. Tours are meant to live
+   separately from rooms.
+
+b) The category rule allows Breeze and Dorm. Nothing in the app uses them.
+   Harmless. If the rule is ever changed, add the values the app really needs.
+
+c) The server still accepts villa, suite, cabana, tour and event when a room is
+   created through the API, even though the Add Room form now only offers Room
+   and Cottage. Nothing breaks. It can be narrowed to the two types later.
+
+d) Renaming a room (Edit Room) does not check for a duplicate name yet. Only
+   Add Room does. I can add the same check to Edit.
+
+e) The server and the form allow whole-peso rates only (for example 3500, not
+   3500.50). The table could hold centavos. Say if you want centavos allowed.
+
+
+3. FILES CHANGED
+----------------
+server/src/routes/rooms.routes.js     name trim, rate limit, duplicate name, slug, no default rating
+server/src/lib/roomSlug.js            new: the name and slug rule
+client/src/lib/api.ts                 backup save path also saves no rating
+client/src/hooks/useAdminState.ts     name is trimmed before saving
+client/src/components/admin/modals/CreateRoomModal.tsx   rate limit
+client/src/components/admin/modals/RoomEditorModal.tsx   rate limit
+client/src/pages/Rooms.tsx            rating only with reviews, no made-up 12
+client/src/pages/Home.tsx             rating only with reviews
+client/src/components/BookingFlow.tsx rating only with reviews
