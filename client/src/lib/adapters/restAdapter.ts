@@ -6,8 +6,9 @@
  * ============================================================================
  */
 
-const rawBase = (import.meta.env.VITE_API_URL || '').trim();
-const API_BASE = rawBase.replace(/\/+$/, '');
+import { normalizeServerAddress } from '../serverAddress';
+
+const API_BASE = normalizeServerAddress(import.meta.env.VITE_API_URL);
 
 export interface RestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

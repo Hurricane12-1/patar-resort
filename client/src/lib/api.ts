@@ -8,6 +8,7 @@ import {
   calculateOfferingTotal,
   getManilaTodayISO,
 } from './offeringSpecs';
+import { normalizeServerAddress } from './serverAddress';
 
 export class ApiError extends Error {
   status: number;
@@ -22,14 +23,14 @@ export class ApiError extends Error {
   }
 }
 
-const rawApiBase = (
-  (typeof import.meta !== 'undefined' && (
+const rawApiBase = normalizeServerAddress(
+  typeof import.meta !== 'undefined' ? (
     import.meta.env.VITE_API_URL ||
     import.meta.env.PUBLIC_API_URL ||
     import.meta.env.VITE_PUBLIC_API_URL ||
     import.meta.env.VITE_BACKEND_URL
-  )) || ''
-).trim().replace(/\/+$/, '');
+  ) : ''
+);
 
 const isLocalHost = typeof window !== 'undefined' &&
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname.endsWith('.localhost'));

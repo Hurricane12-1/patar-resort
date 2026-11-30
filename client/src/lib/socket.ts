@@ -1,13 +1,13 @@
 import { io } from 'socket.io-client';
+import { normalizeServerAddress } from './serverAddress';
 
 const metaEnv = typeof import.meta !== 'undefined' ? (import.meta as any).env : null;
-const rawSocketBase = (
+const rawSocketBase = normalizeServerAddress(
   metaEnv?.VITE_API_URL ||
   metaEnv?.PUBLIC_API_URL ||
   metaEnv?.VITE_PUBLIC_API_URL ||
-  metaEnv?.VITE_BACKEND_URL ||
-  '/'
-).trim();
+  metaEnv?.VITE_BACKEND_URL
+) || '/';
 
 const isLocalHost =
   typeof window !== 'undefined' &&
