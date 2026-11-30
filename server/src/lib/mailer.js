@@ -554,7 +554,7 @@ export async function sendRefundRequestedEmail({
               </table>
 
               <p style="margin: 0; font-size: 12px; color: #64748B; line-height: 1.5;">
-                Need assistance with this claim? Contact our Accounting & Concierge desk directly at concierge@janddbeachhouse.ph or call +63 900 555 0123.
+                Need assistance with this claim? Contact our Accounting & Concierge desk directly at concierge@rockviewresort.ph or call +63 900 555 0123.
               </p>
             </td>
           </tr>
@@ -593,7 +593,7 @@ ${checkIn && checkOut ? `- Stay Dates: ${checkIn} → ${checkOut}\n` : ''}- Refu
 - Processing Timeline: 1 to 3 banking business days
 
 You will receive an automated confirmation email once the refund is finalized.
-For inquiries, contact: concierge@janddbeachhouse.ph | +63 900 555 0123
+For inquiries, contact: concierge@rockviewresort.ph | +63 900 555 0123
 
 Rock View Beach Resort
 Brgy. Patar, Bolinao, Pangasinan, Philippines
@@ -692,7 +692,7 @@ export async function sendRefundConfirmedEmail({
               </table>
 
               <p style="margin: 0; font-size: 12px; color: #64748B; line-height: 1.5;">
-                We hope to welcome you to Rock View Beach Resort in the future! For further inquiries, contact us at concierge@janddbeachhouse.ph.
+                We hope to welcome you to Rock View Beach Resort in the future! For further inquiries, contact us at concierge@rockviewresort.ph.
               </p>
             </td>
           </tr>

@@ -11,7 +11,7 @@ export const CLIENT_DIRECT_ACCESS = false;
 export const RESORT_CONTACT = {
   phoneDisplay: '+63 900 555 0123',
   phoneHref: '+639005550123',
-  email: 'hello@jdbeachhouse.ph',
+  email: 'hello@rockviewresort.ph',
   addressLine: 'Patar Coastal Road, Brgy. Patar, Bolinao, Pangasinan',
   mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+View+Beach+Resort,+Patar+Road,+Bolinao,+Pangasinan',
   checkInTime: '2:00 PM',

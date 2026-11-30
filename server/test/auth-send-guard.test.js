@@ -239,6 +239,12 @@ describe('password reset request', () => {
     assert.equal(blocked.calls.emails.length, 1);
   });
 
+  test('the code text is sent without a notification record, so a failed log write cannot stop it', async () => {
+    const { deps, calls } = recoveryDeps({ findAccount: async () => guestAccount });
+    await requestRecoveryCode({ email: 'guest@example.com' }, deps);
+    assert.equal(calls.sms[0].record, false);
+  });
+
   test('stops at the limit before looking anyone up', async () => {
     const { deps, calls } = recoveryDeps({
       enforce: () => { throw new ApiError(429, 'Too many requests. Try again in 5 minutes.', 'SEND_LIMIT'); },

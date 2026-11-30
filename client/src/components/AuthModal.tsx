@@ -1314,7 +1314,7 @@ export default function AuthModal() {
                   }
                 }}>
                   <p className="muted small" style={{ marginBottom: 16, lineHeight: 1.5 }}>
-                    Enter your registered account email. A secure 6-digit OTP code will be delivered to your inbox (via Nodemailer Google Mail/SMTP) and verified phone number.
+                    Enter your registered account email. A 6-digit code will be sent to your inbox, and texted to the mobile number on your account if it has one.
                   </p>
                   <div className="field">
                     <label>ACCOUNT EMAIL</label>
@@ -1327,7 +1327,7 @@ export default function AuthModal() {
                     />
                   </div>
                   <button className="btn btn-sky" style={{ width: '100%', justifyContent: 'center', marginTop: 12 }} disabled={busy}>
-                    {busy ? 'Dispatching OTP Code…' : 'Send 6-Digit Email OTP ✦'}
+                    {busy ? 'Sending code…' : 'Send 6-Digit Code'}
                   </button>
                   <button
                     type="button"
@@ -1356,7 +1356,7 @@ export default function AuthModal() {
                   }
                 }}>
                   <p className="muted small" style={{ marginBottom: 16, lineHeight: 1.5 }}>
-                    Enter the 6-digit OTP code dispatched to <strong>{recoveryEmail}</strong> and choose a new password.
+                    Enter the 6-digit code sent to <strong>{recoveryEmail}</strong> and choose a new password.
                   </p>
 
                   {/* LUXURY GLASSMORPHIC RECOVERY OTP PREVIEW WITH 1-CLICK AUTO-FILL */}

@@ -22,7 +22,7 @@ export default function Footer() {
         </div>
         <div>
           <h4>Find us</h4>
-          <p style={{ fontSize: '.88rem', color: '#94A3B8' }}>Brgy. Patar<br />Bolinao, Pangasinan 2406<br />+63 900 555 0123 · hello@jdbeachhouse.ph</p>
+          <p style={{ fontSize: '.88rem', color: '#94A3B8' }}>Brgy. Patar<br />Bolinao, Pangasinan 2406<br />+63 900 555 0123 · hello@rockviewresort.ph</p>
           <div style={{ marginTop: 8 }}>
             <a
               href="https://www.facebook.com/rockviewbeachresort"

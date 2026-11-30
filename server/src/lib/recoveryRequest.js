@@ -26,9 +26,11 @@ export async function requestRecoveryCode({ email }, deps) {
   });
 
   if (account.phone && (await deps.allowSms(account.phone))) {
+    // A one-time code is texted but never written to the notification log.
     deps.sendSms({
       profileId: account.userId || 'guest',
       toPhone: account.phone,
+      record: false,
       body: `Rock View Beach Resort: Your account recovery verification code is ${code}. Valid for 15 minutes. Never share this code.`,
     }).catch(() => {});
   }
