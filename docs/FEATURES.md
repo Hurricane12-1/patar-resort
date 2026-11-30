@@ -66,9 +66,6 @@ Payments are in test mode for now: the system confirms the payment by itself abo
 | Item | Rule |
 | :--- | :--- |
 | Weekend nights | Friday and Saturday nights cost 15% more |
-| Cleaning fee | ₱500 |
-| Coastal conservation fee | ₱150 |
-| Tourism tax | Waived for direct bookings |
 | Downpayment | 50% when booking online, 30% when staff book at the front desk |
 | Balance | Paid at check-in |
 
