@@ -712,26 +712,12 @@ function BookingDrawer({ item, today, onClose }: { item: StayItem; today: string
               </dl>
               <div className="mt-4 space-y-2 rounded-2xl border border-white/10 bg-[#061533]/60 p-4 text-[14px]">
                 {booking.nightsTotal > 0 && (
-                  <>
-                    <div className="flex justify-between text-slate-300">
-                      <span>
-                        Room · {booking.nights} night{booking.nights === 1 ? '' : 's'}
-                      </span>
-                      <span>{formatPeso(booking.nightsTotal)}</span>
-                    </div>
-                    <div className="flex justify-between text-slate-400">
-                      <span>Resort cleaning fee</span>
-                      <span>{formatPeso(booking.cleaningFee)}</span>
-                    </div>
-                    <div className="flex justify-between text-slate-400">
-                      <span>Coastal conservation fee</span>
-                      <span>{formatPeso(booking.coastalFee)}</span>
-                    </div>
-                    <div className="flex justify-between font-medium text-emerald-400">
-                      <span>Direct booking tourism tax</span>
-                      <span>Waived</span>
-                    </div>
-                  </>
+                  <div className="flex justify-between text-slate-300">
+                    <span>
+                      Room · {booking.nights} night{booking.nights === 1 ? '' : 's'}
+                    </span>
+                    <span>{formatPeso(booking.nightsTotal)}</span>
+                  </div>
                 )}
                 <div className={`flex justify-between text-[16px] font-bold text-white ${booking.nightsTotal > 0 ? 'border-t border-white/10 pt-3' : ''}`}>
                   <span>Total</span>

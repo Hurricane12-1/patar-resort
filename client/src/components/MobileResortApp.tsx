@@ -1274,13 +1274,10 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
             baseRate: acc.baseRate + (room.rate_php || 0),
             nights: p.nights,
             nightsTotal: acc.nightsTotal + p.nightsTotal,
-            cleaningFee: acc.cleaningFee + p.cleaningFee,
-            coastalFee: acc.coastalFee + p.coastalFee,
-            taxWaived: acc.taxWaived + p.taxWaived,
             grandTotal: acc.grandTotal + p.grandTotal,
           };
         },
-        { baseRate: 0, nights: 0, nightsTotal: 0, cleaningFee: 0, coastalFee: 0, taxWaived: 0, grandTotal: 0 }
+        { baseRate: 0, nights: 0, nightsTotal: 0, grandTotal: 0 }
       );
       const downpaymentRequired = Math.round(summary.grandTotal * 0.5);
       const remainingBalance = Math.max(0, summary.grandTotal - downpaymentRequired);
@@ -1783,8 +1780,6 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
       children: guests.children,
       guests: partySize,
       nightsTotal: priceBreakdown.nightsTotal,
-      cleaningFee: priceBreakdown.cleaningFee,
-      coastalFee: priceBreakdown.coastalFee,
       total: priceBreakdown.grandTotal,
       status: 'pending',
       paymentMethod: payment.display,
@@ -3102,18 +3097,6 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
                       </span>
                       <span className="text-white font-medium">{money(priceBreakdown.nightsTotal)}</span>
                     </div>
-                    <div className="flex justify-between text-white/60">
-                      <span className="underline">Resort Cleaning Fee</span>
-                      <span className="text-white/90">{money(priceBreakdown.cleaningFee)}</span>
-                    </div>
-                    <div className="flex justify-between text-white/60">
-                      <span className="underline">Coastal Conservation Fee</span>
-                      <span className="text-white/90">{money(priceBreakdown.coastalFee)}</span>
-                    </div>
-                    <div className="flex justify-between text-cyan font-medium">
-                      <span>Direct Booking Tourism Tax</span>
-                      <span className="text-cyan font-bold">{showPrices ? 'Waived (₱0)' : '—'}</span>
-                    </div>
                     <div className="pt-3 border-t border-white/10 flex justify-between font-bold text-base text-white">
                       <span>Total Stay Amount</span>
                       <span className="text-cyan font-serif text-xl font-bold">{money(priceBreakdown.grandTotal)}</span>
@@ -3675,10 +3658,6 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
                   <div className="flex justify-between gap-3 text-[#6A6A6A]">
                     <span>Guests</span>
                     <span className="font-semibold text-[#222222] text-right">{guestSummary}</span>
-                  </div>
-                  <div className="flex justify-between text-[#6A6A6A]">
-                    <span>Cleaning &amp; Conservation Fee</span>
-                    <span className="font-semibold text-[#222222]">{formatPHP(priceBreakdown.cleaningFee + priceBreakdown.coastalFee)}</span>
                   </div>
                   <div className="pt-2.5 border-t border-[#DDDDDD] flex justify-between font-bold text-base text-[#222222]">
                     <span>Total Stay Amount</span>

@@ -268,17 +268,6 @@ export const GuestFolioReceiptModal: React.FC<GuestFolioReceiptModalProps> = ({
                   <td style={{ padding: '12px', textAlign: 'right', fontWeight: 700, color: '#047857' }}>₱{poolAmount.toLocaleString()}</td>
                 </tr>
               )}
-              <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
-                <td style={{ padding: '12px' }}>
-                  <b>Environmental & Tourism Municipal Fee</b>
-                  <small style={{ display: 'block', color: '#64748B', fontSize: '.74rem' }}>
-                    Local government unit conservation assessment
-                  </small>
-                </td>
-                <td style={{ padding: '12px', textAlign: 'center', fontWeight: 600 }}>1</td>
-                <td style={{ padding: '12px', textAlign: 'right' }}>₱0.00</td>
-                <td style={{ padding: '12px', textAlign: 'right', fontWeight: 700 }}>INCLUDED</td>
-              </tr>
             </tbody>
           </table>
 

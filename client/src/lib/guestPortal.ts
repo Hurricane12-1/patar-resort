@@ -42,8 +42,6 @@ export interface GuestBooking {
   children: number;
   guests: number;
   nightsTotal: number;
-  cleaningFee: number;
-  coastalFee: number;
   total: number;
   status: BookingStatus;
   paymentMethod: string;
@@ -360,8 +358,6 @@ export function mapReservationRow(row: any, rooms: Room[]): GuestBooking {
     children,
     guests,
     nightsTotal: itemised ? itemised.nightsTotal : 0,
-    cleaningFee: itemised ? itemised.cleaningFee : 0,
-    coastalFee: itemised ? itemised.coastalFee : 0,
     total,
     status: normalizeStatus(row.status),
     paymentMethod: String(row.payment_method || ''),

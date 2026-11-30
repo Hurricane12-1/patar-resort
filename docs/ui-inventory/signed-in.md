@@ -289,7 +289,7 @@ Numbers 1 to 6 are the shared guest header. Nothing is booked from this page unt
 | 28 | button | Next month |  |
 | 29 to 58 | button | The 30 day cells of the month, each showing the nightly price (for example 3.5k) | days before today are disabled |
 
-The legend under the calendar explains the colors: Available, Selected IN/OUT, In-Stay Range, Your Booked Stay, some picked rooms booked, all picked rooms booked, room booked, room available. Below the calendar is the room summary card: Room x nights, Resort Cleaning Fee, Coastal Conservation Fee, Direct Booking Tourism Tax, Total Stay Amount, 50% Downpayment (Required) and 50% Balance on Check-in.
+The legend under the calendar explains the colors: Available, Selected IN/OUT, In-Stay Range, Your Booked Stay, some picked rooms booked, all picked rooms booked, room booked, room available. Below the calendar is the room summary card: Room x nights, Total Stay Amount, 50% Downpayment (Required) and 50% Balance on Check-in. The screenshots were taken before the cleaning fee, conservation fee and tourism tax lines were removed on 30 November 2026, so they still show those three lines.
 
 ## 33-guest-book-lower
 
@@ -336,7 +336,7 @@ With a room and dates picked, the summary card shows the nightly price, the chec
 | 8 | field | Special requests (optional) |  |
 | 9 | button | Review reservation | opens the review screen; the guest still has to confirm |
 
-The window also shows the room, dates, guests, cleaning and conservation fee, the total, the 50% downpayment and the remaining balance, the monthly limit line ("You can reserve up to 2 rooms on this booking. Bookings left this month: 3.") and "You won't be charged yet".
+The window also shows the room, dates, guests, the total, the 50% downpayment and the remaining balance, the monthly limit line ("You can reserve up to 2 rooms on this booking. Bookings left this month: 3.") and "You won't be charged yet". The screenshot still shows the cleaning and conservation fee line that was removed on 30 November 2026.
 
 ## 36-guest-account-menu
 

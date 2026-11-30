@@ -27,9 +27,8 @@ export interface ReservationWindow {
   is_own?: boolean;
 }
 
-export const CLEANING_FEE_PHP = 500;
-export const COASTAL_FEE_PHP = 150;
-export const WEEKEND_RATE_MULTIPLIER = 1.15;
+export { WEEKEND_RATE_MULTIPLIER, isWeekendNight, nightsBetween, computeStayPrice } from './stayPrice';
+export type { StayPrice } from './stayPrice';
 
 /** Empty fallback — all rooms come strictly from the live database. */
 export const FALLBACK_ROOMS: Room[] = [];
@@ -182,63 +181,5 @@ export function rankRoomsForParty(
     options,
     best: best ? best.room : null,
     maxCapacity: sorted.reduce((max, o) => Math.max(max, o.capacity), 0),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Pricing
-// ---------------------------------------------------------------------------
-
-function parseLocalDate(iso: string): Date {
-  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
-  return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
-}
-
-function localISO(dt: Date): string {
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-}
-
-export function nightsBetween(checkIn?: string | null, checkOut?: string | null): number {
-  if (!checkIn || !checkOut) return 0;
-  const diff = parseLocalDate(checkOut).getTime() - parseLocalDate(checkIn).getTime();
-  return Math.max(0, Math.round(diff / 86400000));
-}
-
-/** Friday and Saturday nights use the weekend coastal tariff. */
-export function isWeekendNight(iso: string): boolean {
-  const dow = parseLocalDate(iso).getDay();
-  return dow === 5 || dow === 6;
-}
-
-export interface StayPrice {
-  baseRate: number;
-  nights: number;
-  nightsTotal: number;
-  cleaningFee: number;
-  coastalFee: number;
-  taxWaived: number;
-  grandTotal: number;
-}
-
-export function computeStayPrice(baseRate: number, checkIn?: string | null, checkOut?: string | null): StayPrice {
-  const nights = nightsBetween(checkIn, checkOut);
-  if (!checkIn || !checkOut || nights <= 0) {
-    return { baseRate, nights: 0, nightsTotal: 0, cleaningFee: CLEANING_FEE_PHP, coastalFee: COASTAL_FEE_PHP, taxWaived: 0, grandTotal: 0 };
-  }
-  let nightsTotal = 0;
-  const cursor = parseLocalDate(checkIn);
-  for (let i = 0; i < nights; i++) {
-    const night = localISO(cursor);
-    nightsTotal += isWeekendNight(night) ? Math.round(baseRate * WEEKEND_RATE_MULTIPLIER) : baseRate;
-    cursor.setDate(cursor.getDate() + 1);
-  }
-  return {
-    baseRate,
-    nights,
-    nightsTotal,
-    cleaningFee: CLEANING_FEE_PHP,
-    coastalFee: COASTAL_FEE_PHP,
-    taxWaived: Math.round(nightsTotal * 0.12),
-    grandTotal: nightsTotal + CLEANING_FEE_PHP + COASTAL_FEE_PHP,
   };
 }
