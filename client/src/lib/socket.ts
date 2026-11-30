@@ -7,7 +7,7 @@ const rawSocketBase = (
   metaEnv?.VITE_PUBLIC_API_URL ||
   metaEnv?.VITE_BACKEND_URL ||
   '/'
-);
+).trim();
 
 const isLocalHost =
   typeof window !== 'undefined' &&
