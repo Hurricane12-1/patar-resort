@@ -1,6 +1,6 @@
-# J & D Beach House — System Documentation Repository
+# Rock View Beach Resort — System Documentation
 
-Welcome to the comprehensive technical documentation repository for **J & D Beach House** (Bolinao, Pangasinan). This folder is organized as an independent, self-contained documentation hub.
+Documentation for **Rock View Beach Resort** (Bolinao, Pangasinan). If you are not a developer, start with [What the System Does](./FEATURES.md). It explains every feature in plain words and lists what is still missing. The other documents in this folder are technical and are written for the project team.
 
 ---
 
@@ -8,6 +8,7 @@ Welcome to the comprehensive technical documentation repository for **J & D Beac
 
 ```
 docs/
+├── FEATURES.md                     <-- What the system does, in plain words, including what is still missing
 ├── architecture/                   <-- System Architecture Diagrams & Flowcharts
 │   ├── README.md                   <-- High-level architecture specification
 │   ├── system_architecture_diagram.png  <-- 1904x1516 high-res raster diagram
@@ -43,6 +44,15 @@ docs/
 │   └── MCP_SERVER_GUIDE.md         <-- Command Prompt & Project MCP Server guide
 ├── roadmap/                        <-- Feature Milestones & Future Updates
 │   └── FEATURE_ROADMAP.md          <-- Phased implementation checklist (from UNFINISHED_FEATURES.txt)
+├── security/                       <-- Security reports, release checks & message limits
+│   └── auth-message-limits.md      <-- Limits and checks for sign-up, sign-in code & reset messages
+├── ui-inventory/                   <-- Labeled screenshots of every screen
+│   └── README.md                   <-- Screen list, findings & how the screenshots were made
+├── audit/                          <-- Audit report for version 1.5.1
+├── deployment/                     <-- Version-controlled deployment folders
+├── design/                         <-- Typography notes
+├── performance/                    <-- Load, speed & stress test reports
+├── facebook-auto-login-setup.md    <-- Setting up Facebook sign-in
 └── README.md                       <-- This root document
 ```
 
@@ -52,6 +62,7 @@ docs/
 
 | Topic | Document Link | Description |
 | :--- | :--- | :--- |
+| **What the System Does** | [Features and gaps](./FEATURES.md) | Every feature in plain words for guests, staff, and the owner, with what is still missing. |
 | **Frontend API Architecture** | [Frontend API Architecture](./api/README.md) | 5-layer reactive frontend architecture specification & diagrams. |
 | **Frontend API Viewer** | [View Frontend API (HTML)](./api/view_frontend_api_architecture.html) | Interactive browser viewer with zoom & layer breakdown. |
 | **Data Hierarchy Hub** | [Data Hierarchy Diagrams](./data-hierarchy/README.md) | Dedicated folder with native Mermaid flowchart & ER diagrams. |
@@ -64,7 +75,9 @@ docs/
 | **Setup & Deploy** | [Deployment Guide](./guides/DEPLOYMENT_AND_SETUP.md) | Environment configuration, running locally and production. |
 | **Disaster Recovery** | [Backup & Restore Guide](./guides/BACKUP_AND_RESTORE.md) | How to execute one-click backups and restore previous states. |
 | **MCP Server Tools** | [MCP Server Guide](./guides/MCP_SERVER_GUIDE.md) | Windows Command Prompt MCP server setup, tool schemas & testing. |
-| **Upcoming Features** | [Feature Roadmap](./roadmap/FEATURE_ROADMAP.md) | Prioritized phases for payments, AI, and smart door locks. |
+| **Upcoming Features** | [Feature Roadmap](./roadmap/FEATURE_ROADMAP.md) | Prioritized phases for payments, AI, and smart door locks. Planned from the September 2026 audit, so [FEATURES.md](./FEATURES.md) has the current status. |
+| **Message Limits** | [Sign-up, sign-in code & reset limits](./security/auth-message-limits.md) | Which routes send messages, the limits on each, and manual checks to run. |
+| **Screen Inventory** | [UI Inventory](./ui-inventory/README.md) | Labeled screenshots of every screen and what was found on each. |
 
 ---
 

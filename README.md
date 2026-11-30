@@ -90,6 +90,7 @@ cd mcp-server && node index.js
 ## 📖 Documentation Hub
 
 All technical manuals, architecture diagrams, and API specifications are housed in the [**`docs/`**](./docs/README.md) directory:
+- 📋 [**What the System Does (features and what is still missing)**](./docs/FEATURES.md)
 - 📐 [**System Architecture & Diagrams**](./docs/architecture/README.md)
 - 🔌 [**REST API & WebSocket Specifications**](./docs/api/API_REFERENCE.md)
 - 🗄️ [**Database Schema & Security Policies**](./docs/database/DATABASE_SCHEMA.md)
