@@ -28,6 +28,9 @@ export const isRender = Boolean(process.env.RENDER);
 
 const DEFAULT_SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im93aG9ka2h6bGR5Z2F2dXducWZnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkyNzg4NTMsImV4cCI6MjEwNDg1NDg1M30.NyRQYrpcROhnlfEXq83eqnAIYhegCZl_b08YV-G9J_c';
 const isRealKey = (val) => Boolean(val && typeof val === 'string' && val.length > 50 && !val.includes('demo-'));
+// New-format keys (sb_publishable_... and sb_secret_...) are shorter than the legacy JWT keys, so they are recognised by prefix.
+const isPublicKey = (val) => isRealKey(val) || (typeof val === 'string' && val.startsWith('sb_publishable_'));
+const isSecretKey = (val) => isRealKey(val) || (typeof val === 'string' && val.startsWith('sb_secret_'));
 
 export const env = {
   port: parseInt(process.env.PORT || '4000', 10),
@@ -35,10 +38,10 @@ export const env = {
     ? '*'
     : (getEnv('CLIENT_ORIGIN') || '*'),
   SUPABASE_URL: getEnv('SUPABASE_URL', 'https://owhodkhzldygavuwnqfg.supabase.co').replace(/\/+$/, ''),
-  SUPABASE_ANON_KEY: isRealKey(getEnv('SUPABASE_ANON_KEY')) ? getEnv('SUPABASE_ANON_KEY') : DEFAULT_SUPABASE_KEY,
-  SUPABASE_SERVICE_ROLE_KEY: isRealKey(getEnv('SUPABASE_SERVICE_ROLE_KEY'))
+  SUPABASE_ANON_KEY: isPublicKey(getEnv('SUPABASE_ANON_KEY')) ? getEnv('SUPABASE_ANON_KEY') : DEFAULT_SUPABASE_KEY,
+  SUPABASE_SERVICE_ROLE_KEY: isSecretKey(getEnv('SUPABASE_SERVICE_ROLE_KEY'))
     ? getEnv('SUPABASE_SERVICE_ROLE_KEY')
-    : (isRealKey(getEnv('SUPABASE_ANON_KEY')) ? getEnv('SUPABASE_ANON_KEY') : DEFAULT_SUPABASE_KEY),
+    : (isPublicKey(getEnv('SUPABASE_ANON_KEY')) ? getEnv('SUPABASE_ANON_KEY') : DEFAULT_SUPABASE_KEY),
   SUPABASE_JWT_SECRET: getEnv('SUPABASE_JWT_SECRET', ''),
   SUPABASE_ADMIN_EMAIL: getEnv('SUPABASE_ADMIN_EMAIL', ''),
   SUPABASE_ADMIN_PASSWORD: getEnv('SUPABASE_ADMIN_PASSWORD', ''),
