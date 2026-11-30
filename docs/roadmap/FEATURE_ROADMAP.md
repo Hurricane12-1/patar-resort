@@ -28,9 +28,8 @@ No dates are set. The resort decides the order, and the order below is a suggest
 | :--- | :--- |
 | Stand-in details on the printed receipt | When a booking has no guest name, phone number, email, or room name, the printed receipt fills in made-up ones: "Registered Resort Guest", "+63 917 000 0000", "guest@rockviewresort.ph", and "Beachfront Villa Room". |
 | Ledger line on a fully paid receipt | The receipt always says "Balanced & Reconciled" for a fully paid booking. It does not check the accounting books before saying so. |
-| Guest voucher labels | The guest voucher always shows "50% Downpayment (Verified)" and "70% Balance Due Upon Arrival", whatever the booking's payment status. |
 
-The receipt's biggest problem, showing every booking as paid in full, was fixed on 30 November 2026. It now shows the amount paid, the balance due, and a note when a booking has no total.
+Two receipt problems were fixed on 30 November 2026. The printed receipt used to show every booking as paid in full. It now shows the amount paid, the balance due, and a note when a booking has no total. The guest voucher now says whether the downpayment is paid or still due, and its percentages come from the real amounts.
 
 ## Suggested order
 
