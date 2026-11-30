@@ -1,6 +1,54 @@
 import React from 'react';
 import { computeVatBreakdown } from '../../../lib/ledgerUtils';
+import { money } from '../../../lib/format';
+import { stayPayment, type PaymentState } from '../../../lib/stayPayment';
 import { RESORT_TAX_PROFILE } from '../../../lib/taxInvoice';
+
+const PAYMENT_LOOK: Record<PaymentState, { label: string; color: string; balanceNote: string }> = {
+  paid: { label: 'PAID & SETTLED', color: '#15803D', balanceNote: ' (PAID IN FULL)' },
+  partially_paid: { label: 'PARTIALLY PAID', color: '#92400E', balanceNote: ' (DUE AT CHECK-IN)' },
+  unpaid: { label: 'UNPAID', color: '#9F1239', balanceNote: ' (UNPAID)' },
+  refund_pending: { label: 'REFUND PENDING', color: '#9F1239', balanceNote: ' (REFUND PENDING)' },
+  refunded: { label: 'REFUNDED', color: '#334155', balanceNote: ' (REFUNDED)' },
+};
+
+const ACCT_CASH = 'Acct 1010 (Cash on Hand & Digital Wallets)';
+const ACCT_DEPOSITS = 'Acct 2010 (Guest Reservation Deposits & Advances)';
+const ACCT_REVENUE = 'Acct 4010 (Room Accommodations Revenue)';
+
+interface LedgerNote {
+  status: string;
+  badge: string;
+  entry: string;
+  settled: boolean;
+}
+
+/** The ledger entry that matches what has actually been paid, so a part payment is never shown as revenue. */
+function ledgerNote(state: PaymentState, paid: number): LedgerNote {
+  if (state === 'refund_pending') {
+    return { status: 'REFUND PENDING', badge: 'REFUND PENDING', entry: 'A refund has been requested for this booking.', settled: false };
+  }
+  if (state === 'refunded') {
+    return { status: 'REFUNDED', badge: 'REFUNDED', entry: 'This booking has been refunded.', settled: false };
+  }
+  if (paid <= 0) {
+    return { status: 'NO PAYMENT YET', badge: 'NO PAYMENT RECORDED', entry: 'No payment has been recorded for this booking.', settled: false };
+  }
+  if (state === 'paid') {
+    return {
+      status: 'BALANCED & RECONCILED',
+      badge: 'GL AUDIT VERIFIED',
+      entry: `DR: ${ACCT_CASH} ${money(paid)} | CR: ${ACCT_REVENUE} ${money(paid)}`,
+      settled: true,
+    };
+  }
+  return {
+    status: 'DEPOSIT HELD',
+    badge: 'PARTIAL PAYMENT',
+    entry: `DR: ${ACCT_CASH} ${money(paid)} | CR: ${ACCT_DEPOSITS} ${money(paid)}`,
+    settled: false,
+  };
+}
 
 export interface GuestFolioReceiptModalProps {
   booking: any;
@@ -25,7 +73,10 @@ export const GuestFolioReceiptModal: React.FC<GuestFolioReceiptModalProps> = ({
   const checkIn = new Date(booking.check_in || Date.now());
   const checkOut = new Date(booking.check_out || Date.now() + 86400000);
   const diffDays = Math.max(1, Math.round((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24)));
-  const totalAmt = Number(booking.total_price || booking.total_amount || booking.total_php || 3500);
+  const payment = stayPayment(booking);
+  const paymentLook = PAYMENT_LOOK[payment.state];
+  const ledger = ledgerNote(payment.state, payment.paid);
+  const totalAmt = payment.total;
   const ratePerNight = Math.round(totalAmt / diffDays);
   
   const vat = computeVatBreakdown(totalAmt);
@@ -133,8 +184,8 @@ export const GuestFolioReceiptModal: React.FC<GuestFolioReceiptModalProps> = ({
               <small style={{ display: 'block', fontSize: '.72rem', color: '#64748B' }}>
                 Date: {new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
               </small>
-              <small style={{ display: 'block', fontSize: '.72rem', color: '#10B981', fontWeight: 700 }}>
-                Status: PAID & SETTLED
+              <small style={{ display: 'block', fontSize: '.72rem', color: paymentLook.color, fontWeight: 700 }}>
+                Status: {paymentLook.label}
               </small>
             </div>
           </div>
@@ -172,6 +223,15 @@ export const GuestFolioReceiptModal: React.FC<GuestFolioReceiptModalProps> = ({
               </span>
             </div>
           </div>
+
+          {totalAmt <= 0 && (
+            <div
+              role="note"
+              style={{ background: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D', borderRadius: 8, padding: '8px 12px', fontSize: '.78rem', fontWeight: 600, marginBottom: 16 }}
+            >
+              No total has been recorded for this booking, so the amounts below show ₱0.
+            </div>
+          )}
 
           {/* 3. ITEMIZED CHARGES TABLE */}
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '.84rem', color: '#0F172A', marginBottom: 20 }}>
@@ -243,7 +303,7 @@ export const GuestFolioReceiptModal: React.FC<GuestFolioReceiptModalProps> = ({
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, paddingTop: 6, borderTop: '1px dashed #CBD5E1', fontWeight: 700, color: '#0F172A' }}>
                 <span>Settlement Mode:</span>
-                <span>{booking.payment_method || 'Electronic Wallet (GCash/Maya)'}</span>
+                <span>{booking.payment_method || 'Not recorded'}</span>
               </div>
             </div>
 
@@ -251,7 +311,7 @@ export const GuestFolioReceiptModal: React.FC<GuestFolioReceiptModalProps> = ({
             <div style={{ background: '#F1F5F9', padding: 14, borderRadius: 10, border: '1px solid #CBD5E1' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.82rem', color: '#475569' }}>
                 <span>Subtotal:</span>
-                <span>₱{totalAmt.toLocaleString()}</span>
+                <span>{money(totalAmt)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.82rem', color: '#475569', marginTop: 4 }}>
                 <span>Discounts:</span>
@@ -259,23 +319,23 @@ export const GuestFolioReceiptModal: React.FC<GuestFolioReceiptModalProps> = ({
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.15rem', fontWeight: 900, color: '#0F172A', marginTop: 10, borderTop: '2px solid #0EA5E9', paddingTop: 8 }}>
                 <span>TOTAL BILLED:</span>
-                <span style={{ color: '#0284C7' }}>₱{totalAmt.toLocaleString()}</span>
+                <span style={{ color: '#0284C7' }}>{money(totalAmt)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.82rem', color: '#10B981', fontWeight: 700, marginTop: 4 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.82rem', color: payment.paid > 0 ? '#166534' : '#334155', fontWeight: 700, marginTop: 4 }}>
                 <span>Total Paid:</span>
-                <span>₱{totalAmt.toLocaleString()}</span>
+                <span>{payment.paid > 0 ? money(payment.paid) : '₱0.00'}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.82rem', color: '#64748B', fontWeight: 700, marginTop: 2 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.82rem', color: payment.balance > 0 ? '#92400E' : '#334155', fontWeight: 700, marginTop: 2 }}>
                 <span>Balance Remaining:</span>
-                <span>₱0.00 (PAID IN FULL)</span>
+                <span>{payment.balance > 0 ? money(payment.balance) : '₱0.00'}{paymentLook.balanceNote}</span>
               </div>
             </div>
           </div>
 
           {/* 5. DOUBLE-ENTRY GENERAL LEDGER VOUCHER CONNECTION */}
           <div style={{
-            background: '#F0FDF4',
-            border: '1px solid #86EFAC',
+            background: ledger.settled ? '#F0FDF4' : '#F8FAFC',
+            border: ledger.settled ? '1px solid #86EFAC' : '1px solid #CBD5E1',
             borderRadius: 10,
             padding: 12,
             marginBottom: 20,
@@ -286,15 +346,15 @@ export const GuestFolioReceiptModal: React.FC<GuestFolioReceiptModalProps> = ({
             gap: 10,
           }}>
             <div>
-              <span style={{ fontSize: '.68rem', fontWeight: 800, color: '#166534', textTransform: 'uppercase', letterSpacing: '.06em' }}>
+              <span style={{ fontSize: '.68rem', fontWeight: 800, color: ledger.settled ? '#166534' : '#475569', textTransform: 'uppercase', letterSpacing: '.06em' }}>
                 <i className="fas fa-book-journal-whills" style={{ marginRight: 6 }} />
                 DOUBLE-ENTRY GENERAL LEDGER RECONCILIATION
               </span>
-              <div style={{ fontSize: '.8rem', color: '#14532D', marginTop: 2 }}>
-                Voucher Ref: <b style={{ fontFamily: 'var(--font-sans)', fontVariantNumeric: 'tabular-nums' }}>{ledgerRef}</b> • Status: <b style={{ color: '#15803D' }}>BALANCED & RECONCILED</b>
+              <div style={{ fontSize: '.8rem', color: ledger.settled ? '#14532D' : '#334155', marginTop: 2 }}>
+                Voucher Ref: <b style={{ fontFamily: 'var(--font-sans)', fontVariantNumeric: 'tabular-nums' }}>{ledgerRef}</b> • Status: <b style={{ color: ledger.settled ? '#15803D' : '#334155' }}>{ledger.status}</b>
               </div>
-              <div style={{ fontSize: '.72rem', color: '#166534', marginTop: 2 }}>
-                DR: Acct 1010 (Cash Clearing & Digital Wallets) ₱{totalAmt.toLocaleString()} | CR: Acct 4010 (Accommodations Revenue) ₱{totalAmt.toLocaleString()}
+              <div style={{ fontSize: '.72rem', color: ledger.settled ? '#166534' : '#475569', marginTop: 2 }}>
+                {ledger.entry}
               </div>
             </div>
             <span style={{
@@ -302,11 +362,11 @@ export const GuestFolioReceiptModal: React.FC<GuestFolioReceiptModalProps> = ({
               fontWeight: 800,
               padding: '3px 8px',
               borderRadius: 6,
-              background: '#DCFCE7',
-              color: '#15803D',
-              border: '1px solid #86EFAC',
+              background: ledger.settled ? '#DCFCE7' : '#E2E8F0',
+              color: ledger.settled ? '#15803D' : '#334155',
+              border: ledger.settled ? '1px solid #86EFAC' : '1px solid #CBD5E1',
             }}>
-              GL AUDIT VERIFIED
+              {ledger.badge}
             </span>
           </div>
 

@@ -5,6 +5,7 @@ import { chevronSelectStyle } from '../../lib/selectChevron';
 import StatusPill from '../../components/StatusPill';
 import AvailabilityCalendar from '../../components/AvailabilityCalendar';
 import { exportReservationsCSV } from '../../lib/ledgerUtils';
+import { stayPayment } from '../../lib/stayPayment';
 import '../../styles/analytics-views.css';
 import { api } from '../../lib/api';
 import { resolveReservationOfferingType, getManilaTodayISO, addDaysISO, OfferingType } from '../../lib/offeringSpecs';
@@ -17,14 +18,11 @@ const SHOW_GENERAL_LEDGER = false;
 
 /** Payment is shown on its own, apart from the stay status. Balance is what is still owed on a booking that is not fully paid. */
 function paymentSummary(b: any): { label: string; bg: string; color: string; balance: number } {
-  const status = String(b.payment_status || 'unpaid').toLowerCase().trim();
-  const total = Number(b.total_php) || 0;
-  const paid = status === 'paid' ? total : status === 'partially_paid' ? Math.min(total, Number(b.downpayment_php) || 0) : 0;
-  const balance = Math.max(0, total - paid);
-  if (status === 'paid') return { label: 'Paid', bg: '#D1FAE5', color: '#065F46', balance: 0 };
-  if (status === 'partially_paid') return { label: 'Partial', bg: '#FEF3C7', color: '#92400E', balance };
-  if (status === 'refund_pending') return { label: 'Refund due', bg: '#FFE4E6', color: '#9F1239', balance: 0 };
-  if (status === 'refunded') return { label: 'Refunded', bg: '#E2E8F0', color: '#334155', balance: 0 };
+  const { state, balance } = stayPayment(b);
+  if (state === 'paid') return { label: 'Paid', bg: '#D1FAE5', color: '#065F46', balance };
+  if (state === 'partially_paid') return { label: 'Partial', bg: '#FEF3C7', color: '#92400E', balance };
+  if (state === 'refund_pending') return { label: 'Refund due', bg: '#FFE4E6', color: '#9F1239', balance };
+  if (state === 'refunded') return { label: 'Refunded', bg: '#E2E8F0', color: '#334155', balance };
   return { label: 'Unpaid', bg: '#FFE4E6', color: '#9F1239', balance };
 }
 
