@@ -1,0 +1,48 @@
+-- ============================================================
+-- ACCOUNT ACCESS LISTS: WHITELIST AND BLOCKLIST (run in the Supabase SQL editor)
+-- Select all of this file, paste it, then press Run. Safe to run again.
+-- It runs as one transaction: if a step fails, nothing changes.
+--
+-- Run this before you start the server with the Whitelist and Blocklist code.
+-- Until the table exists, the server skips these checks and logs a warning,
+-- so no guest is locked out by a missing table.
+--
+-- What it does
+--   Creates public.account_access_entries. It holds the accounts on the
+--   whitelist and on the blocklist, one row per account per list.
+--   Turns on row-level security with no policies, so visitors and signed-in
+--   guests cannot read or change the lists. Only the server can.
+-- ============================================================
+
+begin;
+
+create table if not exists public.account_access_entries (
+  id uuid primary key default gen_random_uuid(),
+  list_name text not null check (list_name in ('whitelist', 'blocklist')),
+  user_id text,
+  email text not null,
+  email_key text not null,
+  phone text,
+  full_name text not null default '',
+  added_by text not null default '',
+  added_at timestamptz not null default now(),
+  constraint account_access_entries_list_email_unique unique (list_name, email_key)
+);
+
+create index if not exists account_access_entries_user_id_idx
+  on public.account_access_entries (user_id);
+
+create index if not exists account_access_entries_phone_idx
+  on public.account_access_entries (phone);
+
+alter table public.account_access_entries enable row level security;
+
+-- No policies on purpose. The server's own key reads and writes this table.
+revoke all on public.account_access_entries from anon, authenticated;
+
+commit;
+
+notify pgrst, 'reload schema';
+
+-- Optional check after running. Row-level security should show true:
+-- select relname, relrowsecurity from pg_class where relname = 'account_access_entries';

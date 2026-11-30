@@ -5,6 +5,7 @@ import { EMPLOYEE_ROLE_PRESETS, formatDepartmentBadge, isInternalEmployee, norma
 import { ResortSpinner, SkeletonTable } from '../../components/LoadingAnimations';
 import { toast } from '../../components/Toasts';
 import { api, type BookingBanStatus } from '../../lib/api';
+import { AccessListPanel } from './AccessListPanel';
 
 export interface AccountDirectoryViewProps {
   users: any[];
@@ -47,11 +48,11 @@ export const AccountDirectoryView: React.FC<AccountDirectoryViewProps> = ({
   themeText,
   themeMuted,
 }) => {
-  const [accountsSubTab, setAccountsSubTab] = useState<'staff' | 'customers'>(() => {
+  const [accountsSubTab, setAccountsSubTab] = useState<'staff' | 'customers' | 'access'>(() => {
     try {
       if (typeof localStorage !== 'undefined') localStorage.removeItem('jd_admin_accounts_subtab');
       const saved = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('jd_admin_accounts_subtab') : null;
-      if (saved === 'staff' || saved === 'customers') return saved;
+      if (saved === 'staff' || saved === 'customers' || saved === 'access') return saved;
     } catch {}
     return 'staff';
   });
@@ -221,10 +222,11 @@ export const AccountDirectoryView: React.FC<AccountDirectoryViewProps> = ({
       </div>
 
       {/* SUB-TAB SWITCHER */}
-      <div style={{ display: 'flex', gap: 6, marginBottom: 16, background: isLightMode ? '#F1F5F9' : 'rgba(255,255,255,0.04)', border: `1px solid ${isLightMode ? '#E2E8F0' : 'rgba(255,255,255,0.08)'}`, borderRadius: 10, padding: 3 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16, background: isLightMode ? '#F1F5F9' : 'rgba(255,255,255,0.04)', border: `1px solid ${isLightMode ? '#E2E8F0' : 'rgba(255,255,255,0.08)'}`, borderRadius: 10, padding: 3 }}>
         {[
           { key: 'staff' as const, label: 'Staff & Admins', icon: 'fas fa-shield-halved', count: users.filter((u) => isInternalEmployee(u)).length },
           { key: 'customers' as const, label: 'Customers & Guests', icon: 'fas fa-hotel', count: users.filter((u) => !isInternalEmployee(u)).length },
+          { key: 'access' as const, label: 'Whitelist & Blocklist', icon: 'fas fa-user-lock', count: null },
         ].map((tab) => (
           <button
             key={tab.key}
@@ -234,13 +236,14 @@ export const AccountDirectoryView: React.FC<AccountDirectoryViewProps> = ({
               flex: 1, padding: '8px 16px', border: 'none', borderRadius: 8, cursor: 'pointer',
               fontSize: '.82rem', fontWeight: 700, transition: 'all 0.2s ease',
               display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-              background: accountsSubTab === tab.key ? (tab.key === 'staff' ? 'linear-gradient(135deg, #0284C7, #0EA5E9)' : 'linear-gradient(135deg, #4338CA, #6366F1)') : 'transparent',
+              background: accountsSubTab === tab.key ? (tab.key === 'staff' ? 'linear-gradient(135deg, #0284C7, #0EA5E9)' : tab.key === 'customers' ? 'linear-gradient(135deg, #4338CA, #6366F1)' : '#006699') : 'transparent',
               color: accountsSubTab === tab.key ? '#FFF' : (isLightMode ? '#475569' : themeMuted),
               boxShadow: accountsSubTab === tab.key ? '0 1px 4px rgba(2, 132, 199, 0.2)' : 'none',
             }}
           >
             <i className={tab.icon} />
-            {tab.label} <span style={{ opacity: 0.9, fontSize: '.74rem', marginLeft: 4 }}>({tab.count})</span>
+            {tab.label}
+            {tab.count !== null && <span style={{ opacity: 0.9, fontSize: '.74rem', marginLeft: 4 }}>({tab.count})</span>}
           </button>
         ))}
       </div>
@@ -556,6 +559,13 @@ export const AccountDirectoryView: React.FC<AccountDirectoryViewProps> = ({
             );
           })()}
         </>
+      )}
+
+      {accountsSubTab === 'access' && (
+        <div style={{ display: 'grid', gap: 16 }}>
+          <AccessListPanel list="whitelist" isLightMode={isLightMode} />
+          <AccessListPanel list="blocklist" isLightMode={isLightMode} />
+        </div>
       )}
 
       {/* ═══ CONSOLIDATED ACTION DROPDOWN POPOVER (PORTAL TO DOCUMENT.BODY) ═══ */}

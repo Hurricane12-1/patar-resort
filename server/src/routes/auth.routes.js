@@ -17,6 +17,8 @@ import { checkBruteForceLockout, recordFailedAttempt, recordSuccessfulAttempt } 
 import { hashPassword, verifyPassword } from '../lib/passwords.js';
 import { saveCustomer, findCustomerByEmail } from '../lib/customerStore.js';
 import { authSendGuard, enforceSendLimit } from '../lib/authSendGuard.js';
+import { assertNotBlocked, isBlocked, isWhitelisted } from '../lib/accessLists.js';
+import { BLOCKED_SIGN_IN_MESSAGE, BLOCKED_SIGN_UP_MESSAGE } from '../lib/accessListRules.js';
 import { findAccountByEmail, hasAccount } from '../lib/accountLookup.js';
 import { requestRecoveryCode } from '../lib/recoveryRequest.js';
 import { resetPasswordWithCode } from '../lib/passwordReset.js';
@@ -80,7 +82,9 @@ r.post('/auth/otp/send', asyncH(async (req, res) => {
   if (!cleanEmail || cleanEmail.length > 254 || !EMAIL_SHAPE.test(cleanEmail)) {
     throw new ApiError(400, 'Valid Gmail or email address is required.');
   }
-  enforceSendLimit(req, res, { kind: 'login-code', email: cleanEmail });
+  await assertNotBlocked({ email: cleanEmail }, BLOCKED_SIGN_IN_MESSAGE);
+  const exempt = await isWhitelisted({ email: cleanEmail });
+  enforceSendLimit(req, res, { kind: 'login-code', email: cleanEmail, exempt });
   await redis.del(`otp_fail:${cleanEmail}`);
 
   // 1. If Supabase is reachable, attempt to dispatch OTP via Supabase Auth
@@ -135,6 +139,7 @@ r.post('/auth/otp/verify', asyncH(async (req, res) => {
   if (!cleanEmail || !cleanCode) {
     throw new ApiError(400, 'Email address and 6-digit OTP code are required.');
   }
+  await assertNotBlocked({ email: cleanEmail }, BLOCKED_SIGN_IN_MESSAGE);
 
   const lockout = checkBruteForceLockout(req.ip, cleanEmail);
   if (lockout.locked) {
@@ -414,7 +419,8 @@ r.post('/auth/signup/initiate',
     if (!cleanFirst || !cleanLast) {
       throw new ApiError(400, 'Name is strictly required: First name and last name must be provided to create a client account.');
     }
-    enforceSendLimit(req, res, { kind: 'signup', email: cleanEmail });
+    const exempt = await isWhitelisted({ email: cleanEmail });
+    enforceSendLimit(req, res, { kind: 'signup', email: cleanEmail, exempt });
 
     const fullName = [cleanFirst, cleanMiddle, cleanLast].filter(Boolean).join(' ');
     const normPhone = phone ? String(phone).replace(/\D/g, '').replace(/^63(?=\d{10})/, '0').slice(0, 11) : '';
@@ -432,6 +438,7 @@ r.post('/auth/signup/initiate',
       }
     }
 
+    await assertNotBlocked({ email: cleanEmail, phone: normPhone }, BLOCKED_SIGN_UP_MESSAGE);
     await clearUnconfirmedSignUp(cleanEmail);
     await assertNoAccountFor({ email: cleanEmail, phone: normPhone });
 
@@ -489,14 +496,16 @@ r.post('/auth/signup/send-code',
       await redis.del(cacheKey);
       throw new ApiError(400, SIGNUP_EXPIRED_MESSAGE);
     }
-    enforceSendLimit(req, res, { kind: 'signup-code', email: cleanEmail });
-
     const { code, profile } = record;
+    await assertNotBlocked({ email: cleanEmail, phone: profile?.phone }, BLOCKED_SIGN_UP_MESSAGE);
+    const exempt = await isWhitelisted({ email: cleanEmail, phone: profile?.phone });
+    enforceSendLimit(req, res, { kind: 'signup-code', email: cleanEmail, exempt });
+
     if (channel === 'sms') {
       if (!profile?.phone) {
         throw new ApiError(400, 'No mobile number was entered for this sign-up. Choose email instead.');
       }
-      if (!authSendGuard.consumePhone({ phone: profile.phone }).allowed) {
+      if (!authSendGuard.consumePhone({ phone: profile.phone, exempt }).allowed) {
         throw new ApiError(429, 'Too many texts to this number. Please try again later.');
       }
       try {
@@ -572,6 +581,7 @@ r.post('/auth/signup/confirm-2fa',
     }
 
     try {
+      await assertNotBlocked({ email: cleanEmail, phone }, BLOCKED_SIGN_UP_MESSAGE);
       await assertNoAccountFor({ email: cleanEmail, phone });
     } catch (err) {
       await redis.del(cacheKey);
@@ -720,7 +730,9 @@ r.post('/auth/signup/resend-2fa',
       await redis.del(cacheKey);
       throw new ApiError(400, SIGNUP_EXPIRED_MESSAGE);
     }
-    enforceSendLimit(req, res, { kind: 'signup', email: cleanEmail });
+    await assertNotBlocked({ email: cleanEmail, phone: record.profile?.phone }, BLOCKED_SIGN_UP_MESSAGE);
+    const exempt = await isWhitelisted({ email: cleanEmail, phone: record.profile?.phone });
+    enforceSendLimit(req, res, { kind: 'signup', email: cleanEmail, exempt });
 
     const newCode = crypto.randomInt(100000, 999999).toString();
     const next = {
@@ -743,7 +755,7 @@ r.post('/auth/signup/resend-2fa',
     }
     await redis.set(cacheKey, next, SIGNUP_CODE_TTL_SECONDS);
 
-    if (record.profile?.phone && authSendGuard.consumePhone({ phone: record.profile.phone }).allowed) {
+    if (record.profile?.phone && authSendGuard.consumePhone({ phone: record.profile.phone, exempt }).allowed) {
       pingSMS({
         profileId: 'client-signup',
         toPhone: record.profile.phone,
@@ -797,13 +809,14 @@ async function findRecoveryAccount(email) {
 r.post('/auth/forgot-password',
   validateJoi(joiSchemas.forgotPassword),
   asyncH(async (req, res) => {
+    const exempt = await isWhitelisted({ email: String(req.body.email).trim().toLowerCase() });
     const reply = await requestRecoveryCode({ email: req.body.email }, {
-      enforce: (args) => enforceSendLimit(req, res, args),
-      findAccount: findRecoveryAccount,
+      enforce: (args) => enforceSendLimit(req, res, { ...args, exempt }),
+      findAccount: async (email) => ((await isBlocked({ email })) ? null : findRecoveryAccount(email)),
       newCode: () => crypto.randomInt(100000, 999999).toString(),
       saveCode: (key, value, ttlSeconds) => redis.set(key, value, ttlSeconds),
       sendEmail: sendRecoveryOTP,
-      allowSms: (phone) => authSendGuard.consumePhone({ phone }).allowed,
+      allowSms: async (phone) => authSendGuard.consumePhone({ phone, exempt: exempt || (await isWhitelisted({ phone })) }).allowed,
       sendSms: pingSMS,
       now: Date.now,
     });
@@ -875,9 +888,10 @@ r.post('/auth/reset-password',
         staff: setStaffPassword,
         local: setLocalStorePassword,
       },
-      notify: ({ to, name, phone, userId }) => {
+      notify: async ({ to, name, phone, userId }) => {
         sendPasswordResetSuccess({ to, name }).catch(() => {});
-        if (phone && authSendGuard.consumePhone({ phone }).allowed) {
+        const exempt = await isWhitelisted({ email: to, phone });
+        if (phone && authSendGuard.consumePhone({ phone, exempt }).allowed) {
           pingSMS({
             profileId: userId,
             toPhone: phone,

@@ -16,6 +16,8 @@ import { logAuditEvent } from '../../lib/auditLogger.js';
 import { checkBruteForceLockout, recordFailedAttempt, recordSuccessfulAttempt } from '../../middleware/bruteForceGuard.js';
 import { verifyPassword } from '../../lib/passwords.js';
 import { verifyCustomerCredentials, findCustomerByEmail, saveCustomer } from '../../lib/customerStore.js';
+import { assertNotBlocked } from '../../lib/accessLists.js';
+import { BLOCKED_SIGN_IN_MESSAGE } from '../../lib/accessListRules.js';
 
 export const clientAuthRouter = Router();
 
@@ -260,6 +262,8 @@ export const handleClientLogin = asyncH(async (req, res) => {
     throw new ApiError(403, 'RBAC_ACCESS_DENIED: Executive administrator accounts must authenticate via the dedicated Executive Administrator Portal.');
   }
 
+  await assertNotBlocked({ userId: authData.user.id, email: profile?.email || targetEmail }, BLOCKED_SIGN_IN_MESSAGE);
+
   // 5. Build Enriched, Strictly Customer-Scoped User Object
   const resolvedEmail = profile?.email || targetEmail || authData.user.email;
   const customerUser = {
@@ -335,6 +339,7 @@ export const handleFacebookAuth = asyncH(async (req, res) => {
   if (!targetEmail) {
     throw new ApiError(400, 'Facebook did not share an email address for this account.');
   }
+  await assertNotBlocked({ userId: fbUser.id, email: targetEmail }, BLOCKED_SIGN_IN_MESSAGE);
 
   const meta = fbUser.user_metadata || {};
   const targetName = String(meta.full_name || meta.name || targetEmail.split('@')[0]).trim();

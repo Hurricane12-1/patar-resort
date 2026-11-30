@@ -25,7 +25,7 @@ export async function requestRecoveryCode({ email }, deps) {
     console.warn(`[Recovery mail] Could not send the code to ${account.email}:`, err.message);
   });
 
-  if (account.phone && deps.allowSms(account.phone)) {
+  if (account.phone && (await deps.allowSms(account.phone))) {
     deps.sendSms({
       profileId: account.userId || 'guest',
       toPhone: account.phone,

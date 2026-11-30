@@ -530,6 +530,28 @@ export interface DownpaymentHold {
   qr_data_url?: string;
 }
 
+export type AccessListName = 'whitelist' | 'blocklist';
+
+export interface AccessListEntry {
+  id: string;
+  list: AccessListName;
+  user_id: string | null;
+  email: string;
+  phone: string;
+  full_name: string;
+  added_at: string;
+  added_by: string;
+}
+
+export interface AccessListCandidate {
+  user_id: string;
+  email: string;
+  full_name: string;
+  phone: string;
+  on_whitelist: boolean;
+  on_blocklist: boolean;
+}
+
 export const api = {
   // Tri-Adapter Gateway according to architecture
   adapter: frontendAdapter,
@@ -1117,6 +1139,12 @@ export const api = {
   banBooking: (userId: string, reason: string) =>
     req(`/admin/booking-bans/${userId}/ban`, { method: 'POST', body: { reason } }),
   liftBookingBan: (userId: string) => req(`/admin/booking-bans/${userId}/lift`, { method: 'POST' }),
+  getAccessList: (list: AccessListName) => req<AccessListEntry[]>(`/admin/access-lists/${list}`),
+  searchAccessCandidates: (term: string) => req<AccessListCandidate[]>(`/admin/access-lists/search?q=${encodeURIComponent(term)}`),
+  addAccessListEntry: (list: AccessListName, email: string) =>
+    req<AccessListEntry>(`/admin/access-lists/${list}`, { method: 'POST', body: { email } }),
+  removeAccessListEntry: (list: AccessListName, id: string) =>
+    req(`/admin/access-lists/${list}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   cancelReservation: async (id: string) => {
     try {
       return await req(`/reservations/${id}/cancel`, { method: 'PATCH', slowWrite: true });

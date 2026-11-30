@@ -58,7 +58,7 @@ export async function resetPasswordWithCode({ email, code, newPassword }, deps) 
   const name = account.employee?.full_name || account.profile?.full_name || account.customer?.full_name || account.local?.full_name || 'Guest';
   const phone = account.profile?.phone || account.employee?.phone || account.customer?.phone || null;
   const userId = authUserId || account.profile?.id || account.customer?.id || account.local?.id || null;
-  deps.notify({ to: cleanEmail, name, phone, userId });
+  await deps.notify({ to: cleanEmail, name, phone, userId });
   await deps.audit({ userId, email: cleanEmail, name });
 
   return { success: true, message: RESET_DONE_TEXT };

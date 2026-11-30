@@ -83,22 +83,24 @@ export function createAuthSendGuard({
     return { allowed: false, reason: worst.reason, retryAfterSeconds: Math.max(1, Math.ceil(worst.retryMs / SECOND)) };
   };
 
-  function consume({ kind, email = '', ip = '', at = now() }) {
+  // Exempt senders skip the per-address, per-visitor and cooldown limits. The resort-wide caps still apply.
+  function consume({ kind, email = '', ip = '', at = now(), exempt = false }) {
     const policy = policies[kind];
     if (!policy) throw new Error(`Unknown message kind: ${kind}`);
     const address = normalizeEmailKey(email);
+    const limited = !exempt;
 
     const rules = [];
-    if (policy.address && address) rules.push({ key: `a:${kind}:${address}`, rule: policy.address, reason: 'address' });
-    if (policy.ip && ip) rules.push({ key: `i:${kind}:${ip}`, rule: policy.ip, reason: 'ip' });
+    if (limited && policy.address && address) rules.push({ key: `a:${kind}:${address}`, rule: policy.address, reason: 'address' });
+    if (limited && policy.ip && ip) rules.push({ key: `i:${kind}:${ip}`, rule: policy.ip, reason: 'ip' });
     if (policy.sendsMail) {
-      if (address) rules.push({ key: `a:*:${address}`, rule: shared.address, reason: 'address' });
-      if (ip) rules.push({ key: `i:*:${ip}`, rule: shared.ip, reason: 'ip' });
+      if (limited && address) rules.push({ key: `a:*:${address}`, rule: shared.address, reason: 'address' });
+      if (limited && ip) rules.push({ key: `i:*:${ip}`, rule: shared.ip, reason: 'ip' });
       shared.global.forEach((rule, i) => rules.push({ key: `g:${i}`, rule, reason: 'global' }));
     }
 
     const blocks = [];
-    if (policy.cooldownMs && address) {
+    if (limited && policy.cooldownMs && address) {
       const wait = waitForCooldown(`a:${kind}:${address}`, policy.cooldownMs, at);
       if (wait > 0) blocks.push({ reason: 'cooldown', retryMs: wait });
     }
@@ -113,9 +115,10 @@ export function createAuthSendGuard({
   }
 
   // Text messages cost money and reach a third person, so they get their own cap per phone number.
-  function consumePhone({ phone, at = now() }) {
+  function consumePhone({ phone, at = now(), exempt = false }) {
     const key = normalizePhoneKey(phone);
     if (!key) return { allowed: false, reason: 'no-phone', retryAfterSeconds: 0 };
+    if (exempt) return { allowed: true };
     const wait = waitForRule(`p:${key}`, phoneLimit, at);
     if (wait > 0) return verdictFor([{ reason: 'phone', retryMs: wait }]);
     record(`p:${key}`, phoneLimit.windowMs, at);
@@ -148,8 +151,8 @@ export function requestIp(req) {
   return String(req?.ip || req?.socket?.remoteAddress || '').replace(/^::ffff:/, '') || 'unknown';
 }
 
-export function enforceSendLimit(req, res, { kind, email }) {
-  const verdict = authSendGuard.consume({ kind, email, ip: requestIp(req) });
+export function enforceSendLimit(req, res, { kind, email, exempt = false }) {
+  const verdict = authSendGuard.consume({ kind, email, ip: requestIp(req), exempt });
   if (verdict.allowed) return;
   res.set('Retry-After', String(verdict.retryAfterSeconds));
   throw new ApiError(429, sendLimitMessage(verdict), {

@@ -39,6 +39,8 @@ import { normalizePaymentStatus } from '../lib/paymentStatus.js';
 import { sweepExpiredHolds, checkMonthlyBookingLimit } from '../lib/paymentHolds.js';
 import { computeGuestStayTotal } from '../lib/guestStayPricing.js';
 import { assertNotBanned } from '../lib/bookingBans.js';
+import { assertNotBlocked } from '../lib/accessLists.js';
+import { BLOCKED_BOOKING_MESSAGE } from '../lib/accessListRules.js';
 
 const r = Router();
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -181,6 +183,7 @@ r.post('/reservations', authenticate, bookingLimiter, validate(createSchema), as
     throw new ApiError(403, 'Please verify your Gmail first. Sign in, then enter the 6-digit code sent to your email.', { code: 'EMAIL_NOT_VERIFIED' });
   }
   if (!isDeskStaff) {
+    await assertNotBlocked({ userId: req.user.id, email: req.user.email }, BLOCKED_BOOKING_MESSAGE);
     await assertNotBanned(req.user.id);
     await checkMonthlyBookingLimit(req.user);
   }
