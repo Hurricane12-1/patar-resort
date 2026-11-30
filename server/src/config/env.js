@@ -50,6 +50,8 @@ export const env = {
   TWILIO_ACCOUNT_SID: getEnv('TWILIO_ACCOUNT_SID', ''),
   TWILIO_AUTH_TOKEN: getEnv('TWILIO_AUTH_TOKEN', ''),
   TWILIO_FROM: getEnv('TWILIO_FROM', ''),
+  HTTPSMS_API_KEY: getEnv('HTTPSMS_API_KEY', ''),
+  HTTPSMS_FROM: getEnv('HTTPSMS_FROM', ''),
   SMTP_HOST: getEnv('SMTP_HOST') || getEnv('GOOGLE_SMTP_HOST') || 'smtp.gmail.com',
   SMTP_PORT: parseInt(process.env.SMTP_PORT || '465', 10),
   SMTP_SECURE: process.env.SMTP_SECURE !== 'false',
@@ -78,6 +80,7 @@ export const isCloudinaryConfigured = Boolean(
 );
 
 export const smsEnabled = Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM);
+export const httpsmsEnabled = Boolean(env.HTTPSMS_API_KEY && env.HTTPSMS_FROM);
 export const emailEnabled = Boolean(env.SMTP_USER && env.SMTP_PASS);
 export const geminiEnabled = Boolean(env.GEMINI_API_KEY);
 

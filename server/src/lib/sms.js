@@ -1,5 +1,6 @@
 import twilioPkg from 'twilio';
-import { env, smsEnabled } from '../config/env.js';
+import { env, smsEnabled, httpsmsEnabled } from '../config/env.js';
+import { sendViaHttpSms } from './httpsms.js';
 import { admin } from './supabase.js';
 import { insertNotification } from './notifications.js';
 
@@ -25,6 +26,21 @@ export async function pingSMS({ profileId, reservationId = null, toPhone, body, 
       console.warn('[sms] Could not log the message:', e.message);
     }
     if (!note) return null;
+  }
+
+  if (httpsmsEnabled) {
+    try {
+      const sent = await sendViaHttpSms({ to: toPhone, body });
+      if (note) {
+        await admin.from('notifications')
+          .update({ status: 'sent', payload: { ...(note.payload || {}), provider: 'httpsms', provider_id: sent.id, sent_at: new Date().toISOString() } })
+          .eq('id', note.id);
+      }
+    } catch (e) {
+      console.error('SMS failed:', e.message);
+      if (note) await admin.from('notifications').update({ status: 'failed' }).eq('id', note.id);
+    }
+    return note;
   }
 
   if (!client) { console.log(`[sms:dev] → ${toPhone}: ${body}`); return note; }
