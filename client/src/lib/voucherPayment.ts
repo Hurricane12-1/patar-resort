@@ -30,7 +30,7 @@ export interface VoucherPaymentView {
   itinerary: { status: string; downpayment: string; balance: string };
 }
 
-const DESK_NOTE = 'Payable at Front Desk check-in (Cash / GCash / Card)';
+const DESK_NOTE = 'Payable at Front Desk check-in (Cash / Card)';
 
 const peso = (n: number): string => `₱${n.toLocaleString('en-PH')}`;
 const php = (n: number): string => `PHP ${n.toLocaleString('en-PH')}`;
@@ -41,7 +41,7 @@ const itineraryLine = (label: string, amount: number, tag: string): string => `$
  * (50/50, or 30/70 for a front desk booking) comes from the amounts, so it is never a fixed claim.
  */
 export function describeVoucherPayment(v: VoucherPaymentInput): VoucherPaymentView {
-  const method = v.paymentMethod || 'GCash';
+  const method = v.paymentMethod || 'Bank Transfer';
   const status = String(v.status || '').toLowerCase();
 
   const downpaymentPercent = v.totalAmount > 0 ? Math.round((v.downpaymentAmount / v.totalAmount) * 100) : 0;

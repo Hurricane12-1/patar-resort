@@ -8,6 +8,9 @@ import { computeStayPrice, nightsBetween, type Room } from './guestRooms';
  */
 export const CLIENT_DIRECT_ACCESS = false;
 
+/** Set to true to show GCash and Maya to guests again. While false they are hidden, and their code stays in place. */
+export const WALLET_PAYMENTS_ENABLED = false;
+
 export const RESORT_CONTACT = {
   phoneDisplay: '+63 900 555 0123',
   phoneHref: '+639005550123',
@@ -524,6 +527,10 @@ export function paymentDbLabel(method: GuestPaymentMethod): string {
   if (method.type === 'gcash') return 'GCash';
   if (method.type === 'maya') return 'Maya';
   return 'Card';
+}
+
+export function isPaymentMethodOffered(method: Pick<GuestPaymentMethod, 'type'>): boolean {
+  return WALLET_PAYMENTS_ENABLED || (method.type !== 'gcash' && method.type !== 'maya');
 }
 
 // ---------------------------------------------------------------------------

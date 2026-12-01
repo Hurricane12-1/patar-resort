@@ -29,7 +29,7 @@ export default function ResortFooter({
     button: 'Join List',
   },
   badges = ['Verified Direct Booking', 'DOT Accredited Resort', 'Patar Beachfront', '2-Hour Gap Inspected'],
-  payments = ['GCash Verified', 'Maya Instant', 'Bank Transfer', 'Cash at Reception Desk'],
+  payments = ['Bank Transfer', 'Cash at Reception Desk'],
   legal = ['Terms of Stay', 'Privacy Notice', '2-Hour Turnover Guarantee'],
   copyright = '© 2026 Rock View Beach Resort. All rights reserved. Brgy. Patar, Bolinao, Pangasinan.',
   backToTop = 'Top',

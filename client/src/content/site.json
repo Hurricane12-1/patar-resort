@@ -249,7 +249,7 @@
       "button": "Subscribe"
     },
     "socials": ["Instagram", "Facebook"],
-    "payments": ["GCash", "Maya", "Visa", "Mastercard", "Bank Transfer"],
+    "payments": ["Visa", "Mastercard", "Bank Transfer"],
     "badges": ["Top Rated Beachfront 2026", "Bolinao Heritage Partner"],
     "legal": ["Privacy Policy", "Terms of Stay", "Cancellation Rules"],
     "backToTop": "Back to top",

@@ -56,7 +56,7 @@ const FAQS: { topic: FaqTopic; q: string; a: string }[] = [
   {
     topic: 'Payments',
     q: 'When will I be charged?',
-    a: 'Not when you book. You settle your stay at the resort using cash, GCash, Maya, or card.',
+    a: 'Not when you book. You settle your stay at the resort using cash or card.',
   },
   {
     topic: 'Payments',

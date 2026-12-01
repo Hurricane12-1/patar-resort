@@ -7,7 +7,9 @@ import { usePageSettings } from '../../lib/pageSettings';
 import { toast } from '../../components/Toasts';
 import { isValidPHMobile, to11Digits } from '../../lib/format';
 import {
+  WALLET_PAYMENTS_ENABLED,
   detectCardBrand,
+  isPaymentMethodOffered,
   memberSinceLabel,
   passesLuhn,
   paymentDisplay,
@@ -42,7 +44,7 @@ export default function GuestProfile() {
     { section: 'personal', label: 'Email address', done: Boolean(p.email) },
     { section: 'address', label: 'Home address', done: Boolean(p.street && p.city) },
     { section: 'emergency', label: 'Emergency contact', done: Boolean(p.emergencyName && p.emergencyPhone) },
-    { section: 'payments', label: 'Payment method', done: account.payments.length > 0 },
+    { section: 'payments', label: 'Payment method', done: account.payments.some(isPaymentMethodOffered) },
   ];
   const completed = checks.filter((c) => c.done).length;
   const percent = Math.round((completed / checks.length) * 100);
@@ -92,7 +94,7 @@ export default function GuestProfile() {
             {[
               { label: 'Stays', value: activeStays.length },
               { label: 'Nights', value: nights },
-              { label: 'Saved payments', value: account.payments.length },
+              { label: 'Saved payments', value: account.payments.filter(isPaymentMethodOffered).length },
             ].map((stat) => (
               <div key={stat.label} className="rounded-2xl border border-white/10 bg-[#040e22]/90 px-3 py-2.5">
                 <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">{stat.label}</dt>
@@ -271,9 +273,10 @@ interface TextFieldProps {
   maxLength?: number;
   readOnly?: boolean;
   className?: string;
+  autoFocus?: boolean;
 }
 
-function TextField({ label, value, onChange, type = 'text', placeholder, hint, error, inputMode, autoComplete, maxLength, readOnly, className = '' }: TextFieldProps) {
+function TextField({ label, value, onChange, type = 'text', placeholder, hint, error, inputMode, autoComplete, maxLength, readOnly, className = '', autoFocus = false }: TextFieldProps) {
   const id = useId();
   const describedBy = error || hint ? `${id}-note` : undefined;
   return (
@@ -291,6 +294,7 @@ function TextField({ label, value, onChange, type = 'text', placeholder, hint, e
         autoComplete={autoComplete}
         maxLength={maxLength}
         readOnly={readOnly}
+        autoFocus={autoFocus}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
         className={`mt-1.5 h-11 w-full rounded-xl border px-3.5 text-[15px] outline-none transition placeholder:text-slate-500 focus:border-[#38BDF8] focus:ring-2 focus:ring-sky-500/20 ${
@@ -629,7 +633,7 @@ function PaymentMark({ method }: { method: Pick<GuestPaymentMethod, 'type' | 'br
 
 function PaymentsSection() {
   const portal = useGuestPortal();
-  const { payments } = portal.account;
+  const payments = portal.account.payments.filter(isPaymentMethodOffered);
   const [adding, setAdding] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
@@ -649,7 +653,7 @@ function PaymentsSection() {
           className="flex w-full flex-col items-center rounded-2xl border border-dashed border-white/20 bg-white/5 px-6 py-8 text-center transition hover:bg-white/10"
         >
           <GuestIcon name="card" className="h-7 w-7 text-[#38BDF8]" />
-          <span className="mt-2 text-[15px] font-semibold text-white">Add GCash, Maya, or a card</span>
+          <span className="mt-2 text-[15px] font-semibold text-white">{WALLET_PAYMENTS_ENABLED ? 'Add GCash, Maya, or a card' : 'Add a card'}</span>
           <span className="mt-1 text-[13px] text-slate-400">We'll pre-select it next time you book.</span>
         </button>
       ) : (
@@ -728,11 +732,11 @@ function PaymentsSection() {
 
 function AddPaymentDialog({ onClose }: { onClose: () => void }) {
   const portal = useGuestPortal();
-  const [type, setType] = useState<GuestPaymentMethod['type']>('gcash');
+  const [type, setType] = useState<GuestPaymentMethod['type']>(WALLET_PAYMENTS_ENABLED ? 'gcash' : 'card');
   const [holder, setHolder] = useState(portal.displayName === 'Guest' ? '' : portal.displayName);
   const [number, setNumber] = useState('');
   const [expiry, setExpiry] = useState('');
-  const [makeDefault, setMakeDefault] = useState(portal.account.payments.length === 0);
+  const [makeDefault, setMakeDefault] = useState(!portal.account.payments.some(isPaymentMethodOffered));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const firstFieldRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
@@ -791,6 +795,8 @@ function AddPaymentDialog({ onClose }: { onClose: () => void }) {
     { id: 'maya', label: 'Maya', icon: 'wallet' },
     { id: 'card', label: 'Card', icon: 'card' },
   ];
+  const offeredTypeOptions = typeOptions.filter((option) => isPaymentMethodOffered({ type: option.id }));
+  const showTypePicker = offeredTypeOptions.length > 1;
 
   return createPortal(
     <div className="guest-portal gp-overlay fixed inset-0 z-[90] flex items-end justify-center md:items-center md:p-6">
@@ -809,35 +815,38 @@ function AddPaymentDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <form onSubmit={submit} noValidate className="mt-5">
-          <div role="radiogroup" aria-label="Payment type" className="grid grid-cols-3 gap-2">
-            {typeOptions.map((option, index) => {
-              const active = type === option.id;
-              return (
-                <button
-                  key={option.id}
-                  ref={index === 0 ? firstFieldRef : undefined}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => switchType(option.id)}
-                  className={`flex flex-col items-center gap-1.5 rounded-2xl border px-3 py-3 text-[13.5px] font-semibold transition ${
-                    active ? 'border-[#38BDF8] bg-sky-950/60 text-white shadow-[0_0_12px_rgba(56,189,248,0.25)]' : 'border-white/15 text-slate-400 hover:border-white/30'
-                  }`}
-                >
-                  <GuestIcon name={option.icon} className="h-5 w-5" />
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
+          {showTypePicker && (
+            <div role="radiogroup" aria-label="Payment type" className="grid grid-cols-3 gap-2">
+              {offeredTypeOptions.map((option, index) => {
+                const active = type === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    ref={index === 0 ? firstFieldRef : undefined}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => switchType(option.id)}
+                    className={`flex flex-col items-center gap-1.5 rounded-2xl border px-3 py-3 text-[13.5px] font-semibold transition ${
+                      active ? 'border-[#38BDF8] bg-sky-950/60 text-white shadow-[0_0_12px_rgba(56,189,248,0.25)]' : 'border-white/15 text-slate-400 hover:border-white/30'
+                    }`}
+                  >
+                    <GuestIcon name={option.icon} className="h-5 w-5" />
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
-          <div className="mt-5 space-y-4">
+          <div className={`${showTypePicker ? 'mt-5 ' : ''}space-y-4`}>
             <TextField
               label={type === 'card' ? 'Name on card' : 'Account name'}
               value={holder}
               onChange={setHolder}
               autoComplete={type === 'card' ? 'cc-name' : 'name'}
               error={errors.holder}
+              autoFocus={!showTypePicker}
             />
             {type === 'card' ? (
               <>

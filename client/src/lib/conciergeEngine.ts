@@ -242,7 +242,7 @@ export function answerFromResortFacts(question: string, ctx: ConciergeContext): 
 
   if (has(lower, /\b(pay|payment|gcash|maya|downpayment|down payment|deposit|bayad|card|cash|bank)\b/)) {
     return {
-      text: 'You are not charged online when you reserve. The booking page shows your total and the 50% downpayment before you confirm, and the balance is settled at the resort. We accept cash, GCash, Maya and card. For the downpayment steps, call the front desk or file a ticket.',
+      text: 'You are not charged online when you reserve. The booking page shows your total and the 50% downpayment before you confirm, and the balance is settled at the resort. We accept cash and card. For the downpayment steps, call the front desk or file a ticket.',
       chips: ['How to cancel', 'Talk to a person'],
     };
   }

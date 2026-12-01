@@ -30,7 +30,7 @@ async function clearDefault(client, userId) {
 
 export async function registerPaymentMethod(userId, value) {
   if (value.type === 'card' && simulatedPaymentsEnabled()) {
-    throw new ApiError(503, 'Card payments are not connected yet. Use GCash or Maya for now.', { code: 'CARDS_NOT_CONNECTED' });
+    throw new ApiError(503, 'Card payments are not connected yet.', { code: 'CARDS_NOT_CONNECTED' });
   }
 
   const client = await getSystemAdminClient();

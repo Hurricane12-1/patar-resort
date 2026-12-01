@@ -320,7 +320,7 @@ export default function PolicyPage({ embedded = false }: { embedded?: boolean } 
                   <i className="fas fa-shield-check" style={{ color: '#38BDF8' }} /> Accepted Payment Modes
                 </h4>
                 <p style={{ fontSize: '0.82rem', color: '#94A3B8', margin: 0, lineHeight: 1.5 }}>
-                  We accept <strong>GCash, Maya, and Online Bank Transfers (BDO, BPI, UnionBank, Landbank)</strong>. Bank account details and merchant QR codes are displayed at checkout.
+                  We accept <strong>Online Bank Transfers (BDO, BPI, UnionBank, Landbank)</strong>. Bank account details and merchant QR codes are displayed at checkout.
                 </p>
               </div>
 
@@ -338,7 +338,7 @@ export default function PolicyPage({ embedded = false }: { embedded?: boolean } 
                   <i className="fas fa-coins" style={{ color: '#38BDF8' }} /> 50% Remaining Balance on Arrival
                 </h4>
                 <p style={{ fontSize: '0.82rem', color: '#94A3B8', margin: 0, lineHeight: 1.5 }}>
-                  The remaining 50% is due at Front Desk check-in. Payments can be settled via Cash, GCash, Maya, or Debit/Credit Card before keycard handover.
+                  The remaining 50% is due at Front Desk check-in. Payments can be settled via Cash or Debit/Credit Card before keycard handover.
                 </p>
               </div>
             </div>
@@ -723,7 +723,7 @@ export default function PolicyPage({ embedded = false }: { embedded?: boolean } 
               <div style={{ background: 'rgba(255, 255, 255, 0.02)', padding: 16, borderRadius: 10, border: '1px solid rgba(255, 255, 255, 0.05)' }}>
                 <h4 style={{ fontSize: '0.92rem', color: '#FFFFFF', marginBottom: 6 }}>🏧 Bolinao ATM Advisory</h4>
                 <p style={{ fontSize: '0.82rem', color: '#94A3B8', margin: 0, lineHeight: 1.5 }}>
-                  There are no ATMs directly on Patar Beach. The nearest banks (BDO, Landbank, RCBC) are in Bolinao town proper (25 mins away). Please prepare cash or GCash before heading to Patar.
+                  There are no ATMs directly on Patar Beach. The nearest banks (BDO, Landbank, RCBC) are in Bolinao town proper (25 mins away). Please prepare cash before heading to Patar.
                 </p>
               </div>
             </div>

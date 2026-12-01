@@ -69,7 +69,7 @@ describe('describeVoucherPayment', () => {
     assert.deepEqual(view.downpayment, { title: '50% Downpayment (Verified)', note: 'Secured via GCash', amount: 1750, tone: 'paid' });
     assert.deepEqual(view.balance, {
       title: '50% Balance Due Upon Arrival',
-      note: 'Payable at Front Desk check-in (Cash / GCash / Card)',
+      note: 'Payable at Front Desk check-in (Cash / Card)',
       amount: 1750,
       tone: 'due',
     });

@@ -352,7 +352,7 @@ export default function StatusTimelineModal({
                 </span>
               </div>
               <p style={{ margin: '4px 0 0', fontSize: '.78rem', color: '#94A3B8' }}>
-                Ledger Voucher: <strong style={{ color: '#38BDF8', fontFamily: 'var(--font-sans)', fontVariantNumeric: 'tabular-nums' }}>{ledgerVoucher}</strong> • Settled via {booking.payment_method || 'GCash'}
+                Ledger Voucher: <strong style={{ color: '#38BDF8', fontFamily: 'var(--font-sans)', fontVariantNumeric: 'tabular-nums' }}>{ledgerVoucher}</strong> • Settled via {booking.payment_method || 'Bank Transfer'}
               </p>
               {isConfirmed && !isCancelled && (
                 <span style={{ display: 'inline-block', marginTop: 6, fontSize: '.68rem', background: '#D1FAE5', color: '#065F46', padding: '2px 8px', borderRadius: 9999, fontWeight: 800 }}>

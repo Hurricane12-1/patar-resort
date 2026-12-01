@@ -23,7 +23,9 @@ import {
   CLIENT_DIRECT_ACCESS,
   PREVIEW_SCOPE,
   RESORT_CONTACT,
+  WALLET_PAYMENTS_ENABLED,
   accountScopeFor,
+  isPaymentMethodOffered,
   loadGuestAccount,
   makeArrivalPin,
   makeBookingReference,
@@ -215,6 +217,7 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
   const {
     customerSession,
     customerProfile,
+    authOpen,
     setAuthOpen,
     adminSession,
     adminProfile,
@@ -533,12 +536,31 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
   const [guestEmail, setGuestEmail] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
   const [guestRequests, setGuestRequests] = useState('');
-  const [paymentChoice, setPaymentChoice] = useState('GCash');
+  const [paymentChoice, setPaymentChoice] = useState(WALLET_PAYMENTS_ENABLED ? 'GCash' : 'Card');
   const [savedPayments, setSavedPayments] = useState<GuestPaymentMethod[]>([]);
   const [reserveError, setReserveError] = useState<string | null>(null);
   const [savedBooking, setSavedBooking] = useState<GuestBooking | null>(null);
   const [bookingRef, setBookingRef] = useState('RV-BOL-2027-0000');
   const [smartPin, setSmartPin] = useState('#0000');
+
+  // A sign-in change or a sign-in prompt mid-payment ends the booking flow, so no old hold or QR code returns.
+  const endBookingFlow = useCallback(() => {
+    setShowReserveModal(false);
+    setReserveStep('form');
+    setDownpaymentHold(null);
+    setSavedBooking(null);
+    setReserveError(null);
+  }, []);
+  const signedInGuestId = signedInGuest ? String(customerProfile?.id || customerSession?.user?.id || 'signed-in') : '';
+  const lastSignedInGuestIdRef = useRef(signedInGuestId);
+  useEffect(() => {
+    if (lastSignedInGuestIdRef.current === signedInGuestId) return;
+    lastSignedInGuestIdRef.current = signedInGuestId;
+    if (reserveStep !== 'success') endBookingFlow();
+  }, [signedInGuestId, reserveStep, endBookingFlow]);
+  useEffect(() => {
+    if (authOpen && reserveStep === 'payment') endBookingFlow();
+  }, [authOpen, reserveStep, endBookingFlow]);
 
   // Segmented accommodations by category: Room vs Cottage
   const roomAccommodations = useMemo(
@@ -1584,10 +1606,10 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
     if (deviceAccount?.profile.specialRequests) {
       setGuestRequests((value) => value || deviceAccount.profile.specialRequests);
     }
-    const methods = deviceAccount ? deviceAccount.payments : [];
+    const methods = (deviceAccount ? deviceAccount.payments : []).filter(isPaymentMethodOffered);
     setSavedPayments(methods);
     const preferred = methods.find((m) => m.isDefault) || methods[0];
-    setPaymentChoice(preferred ? `saved:${preferred.id}` : 'GCash');
+    setPaymentChoice(preferred ? `saved:${preferred.id}` : (WALLET_PAYMENTS_ENABLED ? 'GCash' : 'Card'));
   };
 
   const resolvePayment = (): { db: string; display: string } => {
@@ -1595,9 +1617,9 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
       const method = savedPayments.find((m) => `saved:${m.id}` === paymentChoice);
       if (method) return { db: paymentDbLabel(method), display: paymentDisplay(method) };
     }
-    if (paymentChoice === 'GCash' || paymentChoice === 'Maya') return { db: paymentChoice, display: paymentChoice };
-    if (paymentChoice === 'Card') return { db: 'Card', display: 'Credit or debit card' };
-    return { db: 'GCash', display: 'GCash' };
+    if (WALLET_PAYMENTS_ENABLED && (paymentChoice === 'GCash' || paymentChoice === 'Maya')) return { db: paymentChoice, display: paymentChoice };
+    if (WALLET_PAYMENTS_ENABLED && paymentChoice !== 'Card') return { db: 'GCash', display: 'GCash' };
+    return { db: 'Card', display: 'Credit or debit card' };
   };
 
   const openReserve = () => {
@@ -3386,7 +3408,7 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
             {[
               {
                 q: "What is the reservation deposit requirement?",
-                a: "To confirm and secure your reservation pass, a mandatory 50% reservation downpayment is required via GCash, Maya, or Online Bank Transfer. The remaining 50% balance is settled upon check-in at our front desk reception."
+                a: "To confirm and secure your reservation pass, a mandatory 50% reservation downpayment is required via Online Bank Transfer or the QR code shown after you confirm. The remaining 50% balance is settled upon check-in at our front desk reception."
               },
               {
                 q: "What are your check-in and check-out times?",
@@ -3768,8 +3790,12 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
                           {`${paymentDisplay(method)}${method.isDefault ? ' (default)' : ''}`}
                         </option>
                       ))}
-                      <option value="GCash">GCash</option>
-                      <option value="Maya">Maya</option>
+                      {WALLET_PAYMENTS_ENABLED && (
+                        <>
+                          <option value="GCash">GCash</option>
+                          <option value="Maya">Maya</option>
+                        </>
+                      )}
                       <option value="Card">Credit or debit card</option>
                     </select>
                   </div>

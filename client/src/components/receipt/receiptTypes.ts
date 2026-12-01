@@ -69,7 +69,7 @@ export function normalizeVoucherData(raw: any): VoucherData {
     balanceAmount: balance,
     paymentState: payment.state,
     amountPaid: payment.paid,
-    paymentMethod: raw?.paymentMethod || raw?.payment_method || 'GCash / Bank Transfer',
+    paymentMethod: raw?.paymentMethod || raw?.payment_method || 'Bank Transfer',
     status: raw?.status || 'confirmed',
     createdAt: raw?.created_at || raw?.createdAt || new Date().toISOString(),
     notes: raw?.notes,

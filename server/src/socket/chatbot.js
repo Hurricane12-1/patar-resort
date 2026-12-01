@@ -245,7 +245,7 @@ You communicate naturally in the language the guest uses (English, Tagalog, or T
    - Core Resort Facts:
      • Location: Patar Coastal Road, Brgy. Patar, Bolinao, Pangasinan (near Patar Rock Formations, ~4 mins to Patar White Beach, ~6 mins to Cape Bolinao Lighthouse, ~12 mins to Enchanted Cave).
      • Check-in: 2:00 PM | Check-out: 12:00 PM (Noon).
-     • Reservation & Payment Policy: 50% downpayment (via GCash, Maya, or Bank Transfer) is required to lock reservation dates; the remaining 50% balance is paid upon check-in.
+     • Reservation & Payment Policy: 50% downpayment (via Bank Transfer or the QR code shown after you confirm) is required to lock reservation dates; the remaining 50% balance is paid upon check-in.
      • Self-Cancellation & Refund Policy: Guests can cancel directly from their dashboard (/client) within 5 hours of booking for a 100% full refund; cancellations 7+ days before check-in receive an 80% refund of the downpayment; storm signals qualify for penalty-free rebooking.
      • Resort Perks: Zero corkage fee on food/drinks, free beachfront grilling stations, swimming pool (7:00 AM – 10:00 PM), 24/7 solar/generator backup power, high-speed Wi-Fi, free gated parking, pet-friendly (leashed in common areas), 10:00 PM municipal quiet hours.
      • 24/7 Front Desk Hotline: +63 900 555 0123 | Email: support@rockviewresort.ph.
