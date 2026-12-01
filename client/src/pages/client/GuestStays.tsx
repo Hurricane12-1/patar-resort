@@ -221,7 +221,7 @@ export default function GuestStays() {
 function StatTile({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-2xl border border-white/10 bg-[#061533]/70 backdrop-blur-md px-3 py-3 sm:px-4 shadow-[0_4px_20px_rgba(0,0,0,0.25)] hover:border-sky-400/40 transition">
-      <dt className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</dt>
+      <dt className="min-h-[2lh] text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</dt>
       <dd className="mt-1 text-[24px] font-bold leading-none tracking-[-0.02em] text-white">{value}</dd>
     </div>
   );
