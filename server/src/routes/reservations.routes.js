@@ -42,6 +42,9 @@ import { assertNotBanned } from '../lib/bookingBans.js';
 import { assertNotBlocked } from '../lib/accessLists.js';
 import { BLOCKED_BOOKING_MESSAGE } from '../lib/accessListRules.js';
 
+// Set to true to refuse bookings from accounts whose email has not been confirmed. Off for now.
+const REQUIRE_VERIFIED_EMAIL_TO_BOOK = false;
+
 const r = Router();
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -179,7 +182,7 @@ r.post('/reservations', authenticate, bookingLimiter, validate(createSchema), as
   const isFrontDeskOrAdmin = actorRole === 'administrator' || actorRole === 'receptionist' || (actorRole === 'staff' && actorDept === 'front_desk');
   const isDeskStaff = isFrontDeskOrAdmin || actorRole === 'accounting';
   if (check_in < today) throw new ApiError(422, 'Check-in date cannot be in the past');
-  if (!isDeskStaff && req.user?.is_verified !== true) {
+  if (REQUIRE_VERIFIED_EMAIL_TO_BOOK && !isDeskStaff && req.user?.is_verified !== true) {
     throw new ApiError(403, 'Please verify your Gmail first. Sign in, then enter the 6-digit code sent to your email.', { code: 'EMAIL_NOT_VERIFIED' });
   }
   if (!isDeskStaff) {
