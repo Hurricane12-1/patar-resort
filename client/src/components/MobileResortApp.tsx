@@ -36,6 +36,7 @@ import {
   type GuestPaymentMethod,
 } from '../lib/guestPortal';
 import { describeNights, nightLevel, openRoomsForRange, roomNights, type RoomNight } from '../lib/stayCalendar';
+import { clearPendingPayment, readPendingPayment, savePendingPayment } from '../lib/pendingPayment';
 import { combinedCapacity, splitPartyAcrossRooms } from '../lib/multiRoom';
 import RoomPhoto from './guest/RoomPhoto';
 import RoomDetailDialog from './RoomDetailDialog';
@@ -553,6 +554,9 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
   }, []);
   const signedInGuestId = signedInGuest ? String(customerProfile?.id || customerSession?.user?.id || 'signed-in') : '';
   const lastSignedInGuestIdRef = useRef(signedInGuestId);
+  const resumingPaymentRef = useRef(false);
+  const resumeHandledRef = useRef(false);
+  const [resumePaymentRequested, setResumePaymentRequested] = useState(false);
   useEffect(() => {
     if (lastSignedInGuestIdRef.current === signedInGuestId) return;
     lastSignedInGuestIdRef.current = signedInGuestId;
@@ -1690,6 +1694,8 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
 
   // Step 2 of the safety rail: only runs after the guest says yes on the review screen.
   const finalizeReservation = async () => {
+    const resumed = resumingPaymentRef.current;
+    resumingPaymentRef.current = false;
     if (!checkIn || !checkOut || reserveBlock || reserveSubmitting) return;
     if (!signedInGuest) {
       setReserveError('Please sign in to complete your booking.');
@@ -1760,6 +1766,12 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
           : undone.every(Boolean)
           ? ' None of your rooms were booked.'
           : ` Some of your rooms may still be booked, so please call the front desk at ${RESORT_CONTACT.phoneDisplay}.`;
+        if (err?.data?.code === 'EMAIL_NOT_VERIFIED' && !resumed) {
+          savePendingPayment({ checkIn, checkOut, selectedRoomId, roomIds: selectedRoomIds, roomMode, guests, guestName, guestEmail, guestPhone, guestRequests, paymentChoice });
+          setReserveSubmitting(false);
+          navigate('/client/login');
+          return;
+        }
         // Real conflicts and validation problems go back to the guest instead of being saved locally.
         setReserveError(`${message || 'Unable to complete reservation with server. Please try again.'}${aftermath}`);
         setReserveSubmitting(false);
@@ -1848,6 +1860,43 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
     setReserveStep('payment');
     fetchLiveReservations();
   };
+
+  // Continue a payment paused for sign-in. The hold is created fresh, so no old QR code or timer comes back.
+  useEffect(() => {
+    if (resumeHandledRef.current || !signedInGuest || rooms.length === 0) return;
+    const pending = readPendingPayment();
+    resumeHandledRef.current = true;
+    clearPendingPayment();
+    if (!pending) return;
+    const account = loadGuestAccount(accountScopeFor(customerProfile));
+    setSavedPayments(account && !account.isSample ? account.payments.filter(isPaymentMethodOffered) : []);
+    setSelectedRoomId(pending.selectedRoomId);
+    setSelectedRoomIds(pending.roomIds);
+    setRoomMode(pending.roomMode);
+    setCheckIn(pending.checkIn);
+    setCheckOut(pending.checkOut);
+    setGuests(pending.guests);
+    setGuestName(pending.guestName);
+    setGuestEmail(pending.guestEmail);
+    setGuestPhone(pending.guestPhone);
+    setGuestRequests(pending.guestRequests);
+    setPaymentChoice(pending.paymentChoice);
+    setResumePaymentRequested(true);
+  }, [rooms.length, signedInGuest]);
+
+  useEffect(() => {
+    if (!resumePaymentRequested) return;
+    setResumePaymentRequested(false);
+    setShowReserveModal(true);
+    if (reserveBlock || pickedRooms.length === 0 || !checkIn || !checkOut) {
+      setReserveStep('form');
+      setReserveError('Those dates or that room are no longer available. Please choose again.');
+      return;
+    }
+    setReserveStep('review');
+    resumingPaymentRef.current = true;
+    void finalizeReservation();
+  }, [resumePaymentRequested]);
 
   // Gallery Photos for Bento Grid
   // Only this room's own photos: never another room's picture or a stock image.

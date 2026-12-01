@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 import { admin, userClient, getSystemAdminClient } from '../lib/supabase.js';
 import { ApiError } from './errors.js';
 import { logAuditEvent } from '../lib/auditLogger.js';
+import { signInProvidersFrom } from '../lib/emailConfirmation.js';
 
 if (process.env.NODE_ENV === 'production' && !env.SUPABASE_JWT_SECRET) {
   console.error('[SECURITY] SUPABASE_JWT_SECRET is not set. Login tokens are signed with a secret that is published in the source code. Set it on the server.');
@@ -65,6 +66,7 @@ export async function authenticate(req, _res, next) {
     let userEmail = null;
     let userMetadata = {};
     let isLiveSupabaseToken = false;
+    let signInProviders = [];
 
     // 1. Verify the signature. The published dev secrets apply only when no secret is configured.
     const jwtSecrets = env.SUPABASE_JWT_SECRET
@@ -76,6 +78,7 @@ export async function authenticate(req, _res, next) {
         userId = payload.sub;
         userEmail = payload.email;
         userMetadata = { ...(payload.user_metadata || {}), ...payload };
+        signInProviders = signInProvidersFrom(payload.app_metadata);
         break;
       } catch {
         // Not signed with this secret; try the next one, then live Supabase verification
@@ -92,6 +95,7 @@ export async function authenticate(req, _res, next) {
           userEmail = data.user.email;
           userMetadata = data.user.user_metadata || {};
           isLiveSupabaseToken = true;
+          signInProviders = signInProvidersFrom(data.user.app_metadata);
         }
       } catch {}
     }
@@ -235,6 +239,7 @@ export async function authenticate(req, _res, next) {
 
     req.user = profile;
     req.token = token;
+    req.signInProviders = signInProviders;
     req.sb = isLiveSupabaseToken ? userClient(token) : ((await getSystemAdminClient().catch(() => null)) || admin);
     next();
   } catch (err) {

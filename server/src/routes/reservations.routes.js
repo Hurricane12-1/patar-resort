@@ -41,8 +41,9 @@ import { computeGuestStayTotal } from '../lib/guestStayPricing.js';
 import { assertNotBanned } from '../lib/bookingBans.js';
 import { assertNotBlocked } from '../lib/accessLists.js';
 import { BLOCKED_BOOKING_MESSAGE } from '../lib/accessListRules.js';
+import { hasConfirmedEmail } from '../lib/emailConfirmation.js';
 
-// Refuse bookings from accounts whose email has not been confirmed.
+// Refuse bookings unless the email is confirmed or the guest signed in with Google or Facebook.
 const REQUIRE_VERIFIED_EMAIL_TO_BOOK = true;
 
 const r = Router();
@@ -182,8 +183,8 @@ r.post('/reservations', authenticate, bookingLimiter, validate(createSchema), as
   const isFrontDeskOrAdmin = actorRole === 'administrator' || actorRole === 'receptionist' || (actorRole === 'staff' && actorDept === 'front_desk');
   const isDeskStaff = isFrontDeskOrAdmin || actorRole === 'accounting';
   if (check_in < today) throw new ApiError(422, 'Check-in date cannot be in the past');
-  if (REQUIRE_VERIFIED_EMAIL_TO_BOOK && !isDeskStaff && req.user?.is_verified !== true) {
-    throw new ApiError(403, 'Please verify your Gmail first. Sign in, then enter the 6-digit code sent to your email.', { code: 'EMAIL_NOT_VERIFIED' });
+  if (REQUIRE_VERIFIED_EMAIL_TO_BOOK && !isDeskStaff && !hasConfirmedEmail(req.user, req.signInProviders)) {
+    throw new ApiError(403, 'Sign in with Google or Facebook to pay.', { code: 'EMAIL_NOT_VERIFIED' });
   }
   if (!isDeskStaff) {
     await assertNotBlocked({ userId: req.user.id, email: req.user.email }, BLOCKED_BOOKING_MESSAGE);

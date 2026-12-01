@@ -4,6 +4,7 @@ import '../../styles/guest-portal.css';
 import GuestIcon, { type GuestIconName } from './GuestIcon';
 import { GuestPortalProvider, useGuestPortal } from './GuestPortalContext';
 import { RESORT_CONTACT } from '../../lib/guestPortal';
+import { readPendingPayment } from '../../lib/pendingPayment';
 import { toast } from '../Toasts';
 
 const BOOK_A_STAY = '/client/book#reserve';
@@ -26,9 +27,18 @@ const NAV: NavItem[] = [
 export default function GuestPortalLayout() {
   return (
     <GuestPortalProvider>
+      <PendingPaymentRedirect />
       <PortalFrame />
     </GuestPortalProvider>
   );
+}
+
+function PendingPaymentRedirect() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (readPendingPayment()) navigate('/', { replace: true });
+  }, [navigate]);
+  return null;
 }
 
 function RockViewMark({ className = 'h-9 w-9' }: { className?: string }) {
