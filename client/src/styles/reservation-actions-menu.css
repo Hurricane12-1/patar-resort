@@ -1,0 +1,160 @@
+.ram-root,
+.ram-menu {
+  --ram-radius: 10px;
+  --ram-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);
+}
+
+.ram-root {
+  position: relative;
+  width: 240px;
+  max-width: 100%;
+}
+
+.ram-root .ram-trigger {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1.5px solid var(--ram-border);
+  border-radius: var(--ram-radius);
+  background: var(--ram-surface);
+  box-shadow: var(--ram-shadow);
+  color: var(--ram-text);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ram-root .ram-trigger:hover {
+  background: var(--ram-hover);
+}
+
+.ram-root .ram-trigger:focus-visible {
+  outline: 2px solid var(--ram-accent);
+  outline-offset: 2px;
+}
+
+.ram-trigger-chevron {
+  flex: 0 0 auto;
+  color: var(--ram-accent);
+  font-size: 0.8rem;
+}
+
+.admin-portal .ram-root .ram-trigger {
+  border-radius: var(--ram-radius) !important;
+}
+
+.admin-portal .ram-root .ram-trigger:hover {
+  background: var(--ram-hover) !important;
+}
+
+.admin-portal .ram-root .ram-trigger:focus-visible {
+  outline: 2px solid var(--ram-accent) !important;
+  outline-offset: 2px;
+  box-shadow: var(--ram-shadow) !important;
+}
+
+.ram-menu {
+  position: fixed;
+  z-index: 900;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1.5px solid var(--ram-border);
+  border-radius: var(--ram-radius);
+  background: var(--ram-surface);
+  box-shadow: var(--ram-shadow);
+  color: var(--ram-text);
+  font-family: var(--font-sans);
+}
+
+.ram-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ram-text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ram-item:hover {
+  background: var(--ram-hover);
+}
+
+.ram-item:focus {
+  outline: 2px solid var(--ram-accent);
+  outline-offset: -2px;
+  background: var(--ram-hover);
+}
+
+.ram-item--danger {
+  color: var(--ram-danger);
+}
+
+.ram-item--danger:hover {
+  background: var(--ram-danger-hover);
+}
+
+.ram-item--danger:focus {
+  outline-color: var(--ram-danger);
+  background: var(--ram-danger-hover);
+}
+
+.ram-item-icon {
+  flex: 0 0 18px;
+  width: 18px;
+  color: var(--ram-accent);
+  font-size: 1rem;
+  text-align: center;
+}
+
+.ram-item--danger .ram-item-icon {
+  color: var(--ram-danger);
+}
+
+.ram-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ram-item-suffix {
+  font-weight: 500;
+  color: var(--ram-muted);
+}
+
+.ram-item-note {
+  margin-top: 2px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ram-muted);
+}
+
+.ram-separator {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--ram-divider);
+}

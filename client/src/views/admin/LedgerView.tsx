@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { money, fmtDate, fmtTime } from '../../lib/format';
 import { IconSearch } from '../../components/AdminIcons';
-import { chevronSelectStyle } from '../../lib/selectChevron';
+import ReservationActionsMenu from '../../components/admin/ReservationActionsMenu';
+import type { ReservationActionKey } from '../../lib/reservationActionsMenu';
 import StatusPill from '../../components/StatusPill';
 import AvailabilityCalendar from '../../components/AvailabilityCalendar';
 import { exportReservationsCSV } from '../../lib/ledgerUtils';
@@ -230,6 +231,55 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
     const cancelled = allBookings.filter((b: any) => b.status === 'cancelled').length;
     return { all, confirmed, pending, checkedIn, checkedOut, onHold, maintenance, disputed, noShow, cancelled };
   }, [allBookings]);
+
+  const runReservationAction = (b: any, action: ReservationActionKey) => {
+    if (action === 'edit') {
+      setEditingBooking({
+        ...b,
+        guest_name: b.guest_name || b.profiles?.full_name || 'Guest',
+        phone: b.phone || b.profiles?.phone || '',
+        room_id: b.room_id || activeRoomsList[0]?.id || '',
+        check_in: (b.check_in || '').slice(0, 10),
+        check_out: (b.check_out || '').slice(0, 10),
+        guests: b.guests || 2,
+        total_php: b.total_php || 3500,
+        status: b.status || 'confirmed',
+        payment_method: b.payment_method || 'GCash',
+        notes: b.notes || '',
+      });
+    } else if (action === 'receipt') {
+      setReceiptModalBooking(b);
+    } else if (action === 'timeline') {
+      setTimelineBooking(b);
+    } else if (action === 'checked_in') {
+      updateStatus(b.id, 'checked_in');
+    } else if (action === 'checked_out') {
+      updateStatus(b.id, 'checked_out');
+    } else if (action === 'confirmed') {
+      updateStatus(b.id, 'confirmed');
+    } else if (action === 'pending') {
+      updateStatus(b.id, 'pending');
+    } else if (action === 'on_hold') {
+      updateStatus(b.id, 'on_hold');
+    } else if (action === 'maintenance') {
+      updateStatus(b.id, 'maintenance');
+    } else if (action === 'no_show') {
+      updateStatus(b.id, 'no_show');
+    } else if (action === 'cancelled') {
+      updateStatus(b.id, 'cancelled');
+    } else if (action === 'refund_request') {
+      setRefundTarget(b);
+      setRefundMode('request');
+      setRefundAmount(b.downpayment_php || b.total_php || '');
+    } else if (action === 'refund_confirm') {
+      setRefundTarget(b);
+      setRefundMode('confirm');
+      setRefundAmount(b.downpayment_php || b.total_php || '');
+      setRefundMethod(b.payment_method || 'GCash');
+    } else if (action === 'remove') {
+      setReservationToRemove(b);
+    }
+  };
 
   return (
     <div className="ledger-view-wrapper">
@@ -1299,107 +1349,13 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                         })()}
                       </td>
                       <td>
-                        <select
-                          aria-label="Front Desk Actions"
-                          value=""
-                          onChange={(e) => {
-                            const action = e.target.value;
-                            if (!action) return;
-                            if (action === 'edit') {
-                              setEditingBooking({
-                                ...b,
-                                guest_name: b.guest_name || b.profiles?.full_name || 'Guest',
-                                phone: b.phone || b.profiles?.phone || '',
-                                room_id: b.room_id || activeRoomsList[0]?.id || '',
-                                check_in: (b.check_in || '').slice(0, 10),
-                                check_out: (b.check_out || '').slice(0, 10),
-                                guests: b.guests || 2,
-                                total_php: b.total_php || 3500,
-                                status: b.status || 'confirmed',
-                                payment_method: b.payment_method || 'GCash',
-                                notes: b.notes || '',
-                              });
-                            } else if (action === 'receipt') {
-                              setReceiptModalBooking(b);
-                            } else if (action === 'timeline') {
-                              setTimelineBooking(b);
-                            } else if (action === 'checked_in') {
-                              updateStatus(b.id, 'checked_in');
-                            } else if (action === 'checked_out') {
-                              updateStatus(b.id, 'checked_out');
-                            } else if (action === 'confirmed') {
-                              updateStatus(b.id, 'confirmed');
-                            } else if (action === 'pending') {
-                              updateStatus(b.id, 'pending');
-                            } else if (action === 'on_hold') {
-                              updateStatus(b.id, 'on_hold');
-                            } else if (action === 'maintenance') {
-                              updateStatus(b.id, 'maintenance');
-                            } else if (action === 'no_show') {
-                              updateStatus(b.id, 'no_show');
-                            } else if (action === 'cancelled') {
-                              updateStatus(b.id, 'cancelled');
-                            } else if (action === 'refund_request') {
-                              setRefundTarget(b);
-                              setRefundMode('request');
-                              setRefundAmount(b.downpayment_php || b.total_php || '');
-                            } else if (action === 'refund_confirm') {
-                              setRefundTarget(b);
-                              setRefundMode('confirm');
-                              setRefundAmount(b.downpayment_php || b.total_php || '');
-                              setRefundMethod(b.payment_method || 'GCash');
-                            } else if (action === 'remove') {
-                              setReservationToRemove(b);
-                            }
-                          }}
-                          style={{
-                            padding: '8px 30px 8px 12px',
-                            borderRadius: 10,
-                            border: `1.5px solid ${isLightMode ? '#CBD5E1' : '#334155'}`,
-                            backgroundColor: isLightMode ? '#F8FAFC' : '#1E293B',
-                            ...chevronSelectStyle(isLightMode ? '#006699' : '#38BDF8'),
-                            color: themeText,
-                            fontSize: '.8rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            minWidth: 165,
-                            outline: 'none',
-                          }}
-                        >
-                          <option value="">Actions</option>
-                          <option value="edit">✏️ Edit Reservation</option>
-                          <option value="receipt">🧾 Receipt &amp; Folio</option>
-                          <option value="timeline">🕒 Status Timeline</option>
-                          <option value="checked_in">
-                            🛎️ Check-in{b.status === 'checked_in' ? ' (Active)' : ''}
-                          </option>
-                          <option value="checked_out">
-                            🚪 Check-out{b.status === 'checked_out' ? ' (Active)' : ''}
-                          </option>
-                          <option value="confirmed">
-                            ✅ Confirm{b.status === 'confirmed' ? ' (Active)' : ''}
-                          </option>
-                          <option value="pending">
-                            ⏳ Mark Pending{b.status === 'pending' ? ' (Active)' : ''}
-                          </option>
-                          <option value="on_hold">
-                            ⏸️ Put On Hold{b.status === 'on_hold' ? ' (Active)' : ''}
-                          </option>
-                          <option value="maintenance">
-                            🔧 Mark Under Maintenance{b.status === 'maintenance' ? ' (Active)' : ''}
-                          </option>
-                          <option value="no_show">
-                            🚫 Mark No-Show{b.status === 'no_show' ? ' (Active)' : ''}
-                          </option>
-                          <option value="refund_request">💰 Request Refund</option>
-                          <option value="refund_confirm">
-                            ✔️ Confirm Refund{b.payment_status === 'refund_pending' ? ' (Pending)' : ''}
-                          </option>
-                          <option value="cancelled">
-                            ❌ Cancel{b.status === 'cancelled' ? ' (Cancelled)' : ''}
-                          </option>
-                          <option value="remove">🗑️ Remove Permanently</option>
-                        </select>
+                        <ReservationActionsMenu
+                          guestName={b.guest_name || b.profiles?.full_name || 'Guest'}
+                          status={b.status}
+                          paymentStatus={b.payment_status}
+                          isLightMode={isLightMode}
+                          onSelect={(action) => runReservationAction(b, action)}
+                        />
                       </td>
                     </tr>
                   ))}
