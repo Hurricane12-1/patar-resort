@@ -42,8 +42,8 @@ import { assertNotBanned } from '../lib/bookingBans.js';
 import { assertNotBlocked } from '../lib/accessLists.js';
 import { BLOCKED_BOOKING_MESSAGE } from '../lib/accessListRules.js';
 
-// Set to true to refuse bookings from accounts whose email has not been confirmed. Off for now.
-const REQUIRE_VERIFIED_EMAIL_TO_BOOK = false;
+// Refuse bookings from accounts whose email has not been confirmed.
+const REQUIRE_VERIFIED_EMAIL_TO_BOOK = true;
 
 const r = Router();
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
