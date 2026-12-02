@@ -38,7 +38,7 @@ export function CalendarRoomChips({ rooms, onRemove, onClear }: CalendarRoomChip
       <span className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-cyan">Rooms</span>
       {rooms.length === 0 ? (
         <span className="text-xs text-white/70">
-          None picked yet. Choose rooms above, or tap a date to see which are available.
+          None picked yet. Choose rooms above, or pick check-in and check-out dates to see which are available.
         </span>
       ) : (
         <>

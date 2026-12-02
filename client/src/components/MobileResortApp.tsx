@@ -1357,7 +1357,7 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
 
     const activeRoomId = selectedRoomId || (selectedRoomIds.length > 0 ? selectedRoomIds[0] : null);
     if (activeRoomId && !isRoomFree(activeRoomId, start, end, reservations)) {
-      setDateLookup({ anchor: isoStr, start, end, checkIn, checkOut });
+      if (pickingCheckout) setDateLookup({ anchor: isoStr, start, end, checkIn, checkOut });
       const conflictingRes = reservations.filter(
         (res) =>
           String(res.room_id) === String(activeRoomId) &&
@@ -1396,7 +1396,7 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
       return;
     }
 
-    setDateLookup({ anchor: isoStr, start, end, checkIn: isoStr, checkOut: null });
+    setDateLookup(null);
     setCheckIn(isoStr);
     setCheckOut(null);
     setActiveField('checkout');
