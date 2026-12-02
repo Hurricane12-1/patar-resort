@@ -200,8 +200,6 @@ function ymFromISO(iso: string): YearMonth {
   return { y, m };
 }
 
-const MONTH_JUMP_COUNT = 8;
-
 const EMPTY_ROOM: Room = {
   id: '',
   name: '',
@@ -614,10 +612,6 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
 
   // Earliest selectable check-in: today in Manila (the reservation API rejects past dates).
   const todayISO = useMemo(() => getManilaTodayISO(), []);
-  const monthJumpOptions = useMemo(() => {
-    const first = ymFromISO(todayISO);
-    return Array.from({ length: MONTH_JUMP_COUNT }, (_, i) => shiftYM(first, i));
-  }, [todayISO]);
 
   // ---------------------------------------------------------------------------
   // 1. SUPABASE DATA FETCH & REALTIME SUBSCRIPTIONS
@@ -1409,30 +1403,6 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
     setActiveField('checkin');
     setCalendarNotice(null);
     setDateLookup(null);
-  };
-
-  const applyQuickPreset = (preset: 'weekend' | 'stay3' | 'stay5') => {
-    setDateLookup(null);
-    // Find next available span
-    const start = todayISO;
-    if (preset === 'weekend') {
-      // Find upcoming Friday
-      let dt = parseLocal(start);
-      while (dt.getDay() !== 5) {
-        dt.setDate(dt.getDate() + 1);
-      }
-      const fri = dateToISO(dt);
-      const sun = addDaysISO(fri, 2);
-      setCheckIn(fri);
-      setCheckOut(sun);
-    } else if (preset === 'stay3') {
-      setCheckIn(start);
-      setCheckOut(addDaysISO(start, 3));
-    } else if (preset === 'stay5') {
-      setCheckIn(start);
-      setCheckOut(addDaysISO(start, 5));
-    }
-    setCardDrawer('none');
   };
 
   // ---------------------------------------------------------------------------
@@ -2435,12 +2405,6 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
                     })
                   )}
                 </div>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white/60">
-                    <span className={`w-1.5 h-1.5 rounded-full ${dbStatus === 'connected' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-                    {dbStatus === 'connected' ? 'Live room inventory' : 'Offline room list'}
-                  </span>
-                </div>
               </div>
             )}
 
@@ -2727,47 +2691,7 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
               <div>
                 {/* Single Month Box Card */}
                 <div className="cal-month-box p-4 sm:p-6 shadow-2xl border border-white/10 rounded-2xl bg-[#0B1426]" onMouseLeave={() => setHoverDate(null)}>
-                  {/* Quick Preset Buttons & Month Jump */}
                   <div className="flex flex-wrap items-center justify-between gap-2.5 mb-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={() => applyQuickPreset('weekend')}
-                    type="button"
-                    className="px-3.5 py-1.5 rounded-xl border border-white/15 hover:border-cyan/50 hover:bg-white/10 bg-white/5 text-xs font-semibold text-white transition cursor-pointer"
-                  >
-                    Next Open Weekend
-                  </button>
-                  <button
-                    onClick={() => applyQuickPreset('stay3')}
-                    type="button"
-                    className="px-3.5 py-1.5 rounded-xl border border-white/15 hover:border-cyan/50 hover:bg-white/10 bg-white/5 text-xs font-semibold text-white transition cursor-pointer"
-                  >
-                    3-Night Stay
-                  </button>
-                  <button
-                    onClick={() => applyQuickPreset('stay5')}
-                    type="button"
-                    className="px-3.5 py-1.5 rounded-xl border border-white/15 hover:border-cyan/50 hover:bg-white/10 bg-white/5 text-xs font-semibold text-white transition cursor-pointer"
-                  >
-                    5-Night Retreat
-                  </button>
-                  <select
-                    value={fmtYM(inlineYM)}
-                    onChange={(e) => {
-                      const [y, m] = e.target.value.split('-').map(Number);
-                      setInlineYM({ y, m });
-                    }}
-                    aria-label="Jump to month"
-                    className="px-3.5 py-1.5 rounded-xl border border-white/15 bg-[#0B1426] text-xs font-semibold text-white focus:outline-none focus:border-cyan cursor-pointer"
-                  >
-                    {monthJumpOptions.map((ym) => (
-                      <option key={fmtYM(ym)} value={fmtYM(ym)}>
-                        {MONTH_NAMES[ym.m]} {ym.y}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
                 <button
                   onClick={clearDates}
                   type="button"
