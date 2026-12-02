@@ -1,0 +1,81 @@
+/* Reservation table name button and the actions inside the reservation view. */
+
+.rv-reservation-name {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+}
+
+.rv-reservation-name:hover {
+  text-decoration-color: currentColor;
+}
+
+.rv-reservation-name:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.rv-reservation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rv-reservation-actions .ram-root {
+  width: auto;
+  flex: 1 1 200px;
+}
+
+.rv-reservation-action {
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid #64748b;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rv-reservation-action:hover {
+  background: #f1f5f9;
+}
+
+.rv-reservation-action:active {
+  background: #e2e8f0;
+}
+
+.rv-reservation-action:focus-visible {
+  outline: 3px solid #0369a1;
+  outline-offset: 2px;
+}
+
+.rv-admin-view-dialog.is-dark .rv-reservation-action {
+  border-color: rgba(255, 255, 255, 0.35);
+  background: transparent;
+  color: #f8fafc;
+}
+
+.rv-admin-view-dialog.is-dark .rv-reservation-action:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.rv-admin-view-dialog.is-dark .rv-reservation-action:active {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.rv-admin-view-dialog.is-dark .rv-reservation-action:focus-visible {
+  outline-color: #38bdf8;
+}

@@ -1,4 +1,5 @@
 export type ReservationActionKey =
+  | 'view'
   | 'edit'
   | 'receipt'
   | 'timeline'
@@ -64,6 +65,7 @@ export function getReservationActionGroups({ status, paymentStatus }: Reservatio
     {
       id: 'routine',
       items: [
+        { key: 'view', label: 'View details', suffix: '', icon: 'fa-eye', danger: false },
         { key: 'edit', label: 'Edit Reservation', suffix: '', icon: 'fa-pen-to-square', danger: false },
         { key: 'receipt', label: 'Receipt & Folio', suffix: '', icon: 'fa-receipt', danger: false },
         { key: 'timeline', label: 'Status Timeline', suffix: '', icon: 'fa-clock-rotate-left', danger: false },
@@ -110,6 +112,15 @@ export function getMenuPlacement(trigger: MenuTriggerBox, viewport: MenuViewport
     return { side: 'below', top: trigger.bottom + MENU_GAP, left, width, maxHeight };
   }
   return { side: 'above', bottom: viewport.height - trigger.top + MENU_GAP, left, width, maxHeight };
+}
+
+export function filterReservationActionGroups(
+  groups: ReservationActionGroup[],
+  excludedKeys: ReadonlyArray<ReservationActionKey>,
+): ReservationActionGroup[] {
+  return groups
+    .map((group) => ({ ...group, items: group.items.filter((item) => !excludedKeys.includes(item.key)) }))
+    .filter((group) => group.items.length > 0);
 }
 
 export function getMenuKeyIndex(currentIndex: number, key: string, itemCount: number): number | null {

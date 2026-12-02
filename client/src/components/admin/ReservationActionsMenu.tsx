@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useSt
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  filterReservationActionGroups,
   findTypeaheadIndex,
   getMenuKeyIndex,
   getMenuPlacement,
@@ -17,6 +18,7 @@ type ReservationActionsMenuProps = {
   paymentStatus?: string | null;
   isLightMode: boolean;
   onSelect: (action: ReservationActionKey) => void;
+  excludedKeys?: ReservationActionKey[];
 };
 
 const LIGHT_THEME = {
@@ -60,6 +62,7 @@ export default function ReservationActionsMenu({
   paymentStatus,
   isLightMode,
   onSelect,
+  excludedKeys = [],
 }: ReservationActionsMenuProps) {
   const [open, setOpen] = useState(false);
   const [placement, setPlacement] = useState<MenuPlacement | null>(null);
@@ -70,7 +73,7 @@ export default function ReservationActionsMenu({
   const pendingFocusRef = useRef<'first' | 'last' | null>(null);
   const menuId = useId();
   const theme = isLightMode ? LIGHT_THEME : DARK_THEME;
-  const groups = getReservationActionGroups({ status, paymentStatus });
+  const groups = filterReservationActionGroups(getReservationActionGroups({ status, paymentStatus }), excludedKeys);
   const items = groups.flatMap((group) => group.items);
   const itemCount = items.length;
 

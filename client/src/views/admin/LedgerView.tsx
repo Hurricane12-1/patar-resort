@@ -8,6 +8,8 @@ import AvailabilityCalendar from '../../components/AvailabilityCalendar';
 import { exportReservationsCSV } from '../../lib/ledgerUtils';
 import { stayPayment } from '../../lib/stayPayment';
 import '../../styles/analytics-views.css';
+import '../../styles/reservation-view.css';
+import { ReservationViewDialog } from '../../components/admin/modals/ReservationViewDialog';
 import { api } from '../../lib/api';
 import { resolveReservationOfferingType, getManilaTodayISO, addDaysISO, OfferingType } from '../../lib/offeringSpecs';
 import { reservationRoomName, roomNameLookup } from '../../lib/reservationRoom';
@@ -150,6 +152,8 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
     } catch {}
   }, [folioViewLimit]);
   const [editingBooking, setEditingBooking] = useState<any>(null);
+  const [viewBookingId, setViewBookingId] = useState<string | null>(null);
+  const viewBooking = viewBookingId === null ? null : allBookings.find((b: any) => String(b.id) === viewBookingId) ?? null;
   const [savingBookingEdit, setSavingBookingEdit] = useState<boolean>(false);
 
   const [ledgerAccountFilter, setLedgerAccountFilter] = useState<string>('');
@@ -233,7 +237,9 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
   }, [allBookings]);
 
   const runReservationAction = (b: any, action: ReservationActionKey) => {
-    if (action === 'edit') {
+    if (action === 'view') {
+      setViewBookingId(String(b.id));
+    } else if (action === 'edit') {
       setEditingBooking({
         ...b,
         guest_name: b.guest_name || b.profiles?.full_name || 'Guest',
@@ -1300,7 +1306,16 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                             {(b.guest_name || b.profiles?.full_name || 'G').charAt(0).toUpperCase()}
                           </span>
                           <div>
-                            <b>{b.guest_name || b.profiles?.full_name || 'Guest User'}</b>
+                            <b>
+                              <button
+                                type="button"
+                                className="rv-reservation-name"
+                                onClick={() => setViewBookingId(String(b.id))}
+                                aria-label={`View reservation for ${b.guest_name || b.profiles?.full_name || 'Guest User'}`}
+                              >
+                                {b.guest_name || b.profiles?.full_name || 'Guest User'}
+                              </button>
+                            </b>
                             <span style={{ display: 'block', fontSize: '.72rem', color: '#0EA5E9', fontFamily: 'var(--font-sans)', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
                               {b.booking_code || ('RV-' + String(b.id || '').slice(0, 8).toUpperCase())}
                             </span>
@@ -1649,6 +1664,16 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
             </div>
           </form>
         </div>
+      )}
+
+      {viewBooking && (
+        <ReservationViewDialog
+          booking={viewBooking}
+          roomName={reservationRoomName(viewBooking, roomNames)}
+          isLightMode={isLightMode}
+          onAction={(action) => runReservationAction(viewBooking, action)}
+          onClose={() => setViewBookingId(null)}
+        />
       )}
     </div>
   );

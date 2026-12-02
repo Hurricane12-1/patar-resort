@@ -1,6 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  filterReservationActionGroups,
   findTypeaheadIndex,
   getMenuKeyIndex,
   getMenuPlacement,
@@ -11,13 +12,14 @@ const allItems = (status?: string | null, paymentStatus?: string | null) =>
   getReservationActionGroups({ status, paymentStatus }).flatMap((group) => group.items);
 
 describe('getReservationActionGroups', () => {
-  test('lists the 14 actions in the agreed order with destructive actions last', () => {
+  test('lists the 15 actions in the agreed order with destructive actions last', () => {
     const groups = getReservationActionGroups({ status: 'confirmed', paymentStatus: 'paid' });
     assert.deepEqual(groups.map((group) => group.id), ['routine', 'status', 'refund', 'destructive']);
-    assert.deepEqual(groups.map((group) => group.items.length), [3, 7, 2, 2]);
+    assert.deepEqual(groups.map((group) => group.items.length), [4, 7, 2, 2]);
     assert.deepEqual(
       allItems().map((item) => item.label),
       [
+        'View details',
         'Edit Reservation',
         'Receipt & Folio',
         'Status Timeline',
@@ -129,17 +131,26 @@ describe('findTypeaheadIndex', () => {
   const labels = allItems().map((item) => item.label);
 
   test('cycles through the items that start with the typed letter', () => {
-    assert.equal(findTypeaheadIndex(labels, -1, 'c'), 3);
-    assert.equal(findTypeaheadIndex(labels, 3, 'c'), 4);
+    assert.equal(findTypeaheadIndex(labels, -1, 'c'), 4);
     assert.equal(findTypeaheadIndex(labels, 4, 'c'), 5);
-    assert.equal(findTypeaheadIndex(labels, 5, 'c'), 11);
-    assert.equal(findTypeaheadIndex(labels, 11, 'c'), 12);
-    assert.equal(findTypeaheadIndex(labels, 12, 'c'), 3);
+    assert.equal(findTypeaheadIndex(labels, 5, 'c'), 6);
+    assert.equal(findTypeaheadIndex(labels, 6, 'c'), 12);
+    assert.equal(findTypeaheadIndex(labels, 12, 'c'), 13);
+    assert.equal(findTypeaheadIndex(labels, 13, 'c'), 4);
   });
 
   test('is case-insensitive and returns null when nothing matches', () => {
-    assert.equal(findTypeaheadIndex(labels, 0, 'R'), 1);
-    assert.equal(findTypeaheadIndex(labels, 1, 'r'), 10);
+    assert.equal(findTypeaheadIndex(labels, 0, 'R'), 2);
+    assert.equal(findTypeaheadIndex(labels, 2, 'r'), 11);
     assert.equal(findTypeaheadIndex(labels, 0, 'z'), null);
+  });
+});
+
+describe('filterReservationActionGroups', () => {
+  test('drops the excluded actions and the groups left empty', () => {
+    const groups = getReservationActionGroups({ status: 'confirmed', paymentStatus: 'paid' });
+    const kept = filterReservationActionGroups(groups, ['view', 'refund_request', 'refund_confirm']);
+    assert.deepEqual(kept.map((group) => group.id), ['routine', 'status', 'destructive']);
+    assert.equal(kept.flatMap((group) => group.items).some((item) => item.key === 'view'), false);
   });
 });
