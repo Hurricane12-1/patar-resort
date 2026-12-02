@@ -9,6 +9,7 @@ import { exportReservationsCSV } from '../../lib/ledgerUtils';
 import { stayPayment } from '../../lib/stayPayment';
 import '../../styles/analytics-views.css';
 import '../../styles/reservation-view.css';
+import '../../styles/ledger-folio-cards.css';
 import { ReservationViewDialog } from '../../components/admin/modals/ReservationViewDialog';
 import { api } from '../../lib/api';
 import { resolveReservationOfferingType, getManilaTodayISO, addDaysISO, OfferingType } from '../../lib/offeringSpecs';
@@ -1283,24 +1284,24 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
 
           {/* Reservations Ledger Table */}
           {(
-            <div className="table-wrap" style={{ background: isLightMode ? '#FFFFFF' : 'rgba(15,23,42,0.85)', border: `1px solid ${themeBorder}`, borderRadius: 12 }}>
-              <table className="table" style={{ color: themeText }}>
-                <thead>
-                  <tr style={{ background: isLightMode ? '#F1F5F9' : 'rgba(30,41,59,0.8)' }}>
-                    <th style={{ color: isLightMode ? '#475569' : themeMuted }}>Guest Folio</th>
-                    <th style={{ color: isLightMode ? '#475569' : themeMuted }}>Room</th>
-                    <th style={{ color: isLightMode ? '#475569' : themeMuted }}>Stay Dates</th>
-                    <th style={{ color: isLightMode ? '#475569' : themeMuted }}>Party</th>
-                    <th style={{ color: isLightMode ? '#475569' : themeMuted }}>Total Amount</th>
-                    <th style={{ color: isLightMode ? '#475569' : themeMuted }}>Status</th>
-                    <th style={{ color: isLightMode ? '#475569' : themeMuted }}>Payment</th>
-                    <th style={{ color: isLightMode ? '#475569' : themeMuted }}>Actions</th>
+            <div className="table-wrap folio-table-wrap" style={{ background: isLightMode ? '#FFFFFF' : 'rgba(15,23,42,0.85)', border: `1px solid ${themeBorder}`, borderRadius: 12 }}>
+              <table className="table folio-table" role="table" aria-label="Reservations" style={{ color: themeText }}>
+                <thead role="rowgroup">
+                  <tr role="row" style={{ background: isLightMode ? '#F1F5F9' : 'rgba(30,41,59,0.8)' }}>
+                    <th role="columnheader" style={{ color: isLightMode ? '#475569' : themeMuted }}>Guest Folio</th>
+                    <th role="columnheader" style={{ color: isLightMode ? '#475569' : themeMuted }}>Room</th>
+                    <th role="columnheader" style={{ color: isLightMode ? '#475569' : themeMuted }}>Stay Dates</th>
+                    <th role="columnheader" style={{ color: isLightMode ? '#475569' : themeMuted }}>Party</th>
+                    <th role="columnheader" style={{ color: isLightMode ? '#475569' : themeMuted }}>Total Amount</th>
+                    <th role="columnheader" style={{ color: isLightMode ? '#475569' : themeMuted }}>Status</th>
+                    <th role="columnheader" style={{ color: isLightMode ? '#475569' : themeMuted }}>Payment</th>
+                    <th role="columnheader" style={{ color: isLightMode ? '#475569' : themeMuted }}>Actions</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {(folioViewLimit === 'all' ? filteredBookings : filteredBookings.slice(0, folioViewLimit)).map((b: any) => (
-                    <tr key={b.id} style={{ borderBottom: `1px solid ${themeBorder}` }}>
-                      <td>
+                    <tr key={b.id} role="row" style={{ borderBottom: `1px solid ${themeBorder}` }}>
+                      <td role="rowheader">
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <span style={{ width: 32, height: 32, borderRadius: '50%', background: isLightMode ? '#E2E8F0' : '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '.8rem', fontWeight: 800 }}>
                             {(b.guest_name || b.profiles?.full_name || 'G').charAt(0).toUpperCase()}
@@ -1316,17 +1317,17 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                                 {b.guest_name || b.profiles?.full_name || 'Guest User'}
                               </button>
                             </b>
-                            <span style={{ display: 'block', fontSize: '.72rem', color: '#0EA5E9', fontFamily: 'var(--font-sans)', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
+                            <span style={{ display: 'block', fontSize: '.72rem', color: isLightMode ? '#006699' : '#0EA5E9', fontFamily: 'var(--font-sans)', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
                               {b.booking_code || ('RV-' + String(b.id || '').slice(0, 8).toUpperCase())}
                             </span>
                             <small style={{ color: themeMuted, display: 'block' }}>{b.phone || b.profiles?.phone || 'No phone recorded'}</small>
                           </div>
                         </div>
                       </td>
-                      <td>
+                      <td role="cell" data-label="Room">
                         <b>{reservationRoomName(b, roomNames) || <span style={{ fontWeight: 400, color: themeMuted }}>No room assigned</span>}</b>
                       </td>
-                      <td>
+                      <td role="cell" data-label="Stay Dates">
                         <div>
                           <span>{fmtDate(b.check_in)} → {fmtDate(b.check_out)}</span>
                           <span style={{ marginLeft: 6, fontSize: '.72rem', background: isLightMode ? '#F1F5F9' : 'rgba(255,255,255,0.08)', padding: '2px 6px', borderRadius: 6, color: themeMuted }}>
@@ -1334,21 +1335,21 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                           </span>
                         </div>
                       </td>
-                      <td>
+                      <td role="cell" data-label="Party">
                         <span style={{ fontSize: '.82rem' }}>{b.guests || 2} Guests</span>
                       </td>
-                      <td>
+                      <td role="cell" data-label="Total Amount">
                         <b>{money(b.total_php)}</b>
                         <small style={{ display: 'block', color: themeMuted, fontSize: '.72rem' }}>{b.payment_method || 'GCash'}</small>
                       </td>
-                      <td>
+                      <td role="cell" data-label="Status">
                         <StatusPill
                           status={b.status}
                           paymentStatus={b.payment_status}
                           onClick={() => setTimelineBooking(b)}
                         />
                       </td>
-                      <td>
+                      <td role="cell" data-label="Payment">
                         {(() => {
                           const pay = paymentSummary(b);
                           return (
@@ -1363,7 +1364,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                           );
                         })()}
                       </td>
-                      <td>
+                      <td role="cell">
                         <ReservationActionsMenu
                           guestName={b.guest_name || b.profiles?.full_name || 'Guest'}
                           status={b.status}
@@ -1375,7 +1376,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                     </tr>
                   ))}
                   {Array.from({ length: Math.max(0, MIN_LIST_ROWS - (folioViewLimit === 'all' ? filteredBookings.length : Math.min(folioViewLimit, filteredBookings.length))) }).map((_, emptyIndex) => (
-                    <tr key={`empty_${emptyIndex}`} aria-hidden="true" style={{ borderBottom: `1px solid ${themeBorder}`, height: 64 }}>
+                    <tr key={`empty_${emptyIndex}`} className="folio-filler-row" aria-hidden="true" style={{ borderBottom: `1px solid ${themeBorder}`, height: 64 }}>
                       <td colSpan={8} />
                     </tr>
                   ))}
