@@ -1,6 +1,6 @@
-/* Stay Folios on phones and tablets: each reservation becomes a card. Above 1024px the table is unchanged. */
+/* Stay Folios below 1900px: each reservation is a card, because the table needs sideways scrolling until about 1850px with the sidebar open. */
 
-@media (max-width: 1024px) {
+@media (max-width: 1900px) {
   .admin-portal .table-wrap.folio-table-wrap {
     overflow: visible !important;
     margin-top: 0;
@@ -33,7 +33,7 @@
 
   .admin-portal .table-wrap table.folio-table tbody {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
     gap: 12px;
   }
 
@@ -139,6 +139,12 @@
   .admin-portal .table-wrap table.folio-table .rv-reservation-name {
     display: inline-flex;
     align-items: center;
+  }
+}
+
+@media (max-width: 1024px) {
+  .admin-portal .table-wrap table.folio-table tbody {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
