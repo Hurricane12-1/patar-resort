@@ -40,6 +40,7 @@ import { clearPendingPayment, readPendingPayment, savePendingPayment } from '../
 import { combinedCapacity, splitPartyAcrossRooms } from '../lib/multiRoom';
 import RoomPhoto from './guest/RoomPhoto';
 import RoomDetailDialog from './RoomDetailDialog';
+import RoomHoverPreview from './RoomHoverPreview';
 import { AvailableRoomsPanel, CalendarRoomChips, NightDots, roomDotClass } from './guest/StayCalendarRooms';
 
 // =============================================================================
@@ -2365,13 +2366,14 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
                         ? 'border-white/10 opacity-50 cursor-not-allowed'
                         : 'border-white/10 hover:border-cyan/50 cursor-pointer';
                       return (
-                        <div key={option.room.id} className="relative h-52 w-[86%] max-w-[300px] shrink-0 snap-start">
+                        <RoomHoverPreview key={option.room.id} room={option.room} className="relative h-52 w-[86%] max-w-[300px] shrink-0 snap-start">
                           <button
                             type="button"
                             role="checkbox"
                             aria-checked={isSelected}
-                            disabled={disabled}
+                            aria-disabled={disabled}
                             onClick={() => {
+                              if (disabled) return;
                               if (isBooked) {
                                 const activeRangeEnd = checkOut ?? (checkIn ? addDaysISO(checkIn, 1) : null);
                                 const conflictingRes = (checkIn && activeRangeEnd)
@@ -2428,7 +2430,7 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
                           >
                             View details
                           </button>
-                        </div>
+                        </RoomHoverPreview>
                       );
                     })
                   )}
