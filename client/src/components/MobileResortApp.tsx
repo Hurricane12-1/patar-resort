@@ -1916,6 +1916,17 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
 
   return (
     <div className="bg-[#060B18] text-[#E8EEF7] min-h-screen selection:bg-cyan selection:text-[#060B18]">
+      {detailRoom && (
+        <RoomDetailDialog
+          key={detailRoom.id}
+          room={detailRoom}
+          onClose={() => setDetailRoomId(null)}
+          onBook={(room) => {
+            setDetailRoomId(null);
+            window.setTimeout(() => bookRoom(room), 0);
+          }}
+        />
+      )}
 
       {/* =====================================================================
            HEADER: CLEAN SINGLE FIXED/STICKY DARK LUXURY HEADER (76px Height)
@@ -2096,17 +2107,6 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
           </div>
         </section>
 
-        {detailRoom && (
-          <RoomDetailDialog
-            key={detailRoom.id}
-            room={detailRoom}
-            onClose={() => setDetailRoomId(null)}
-            onBook={(room) => {
-              setDetailRoomId(null);
-              window.setTimeout(() => bookRoom(room), 0);
-            }}
-          />
-        )}
         {/* =====================================================================
              ROOMS & SUITES SHOWCASE (Auto-Scrolling Accommodations Strip)
              ===================================================================== */}
