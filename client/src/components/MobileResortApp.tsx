@@ -194,6 +194,13 @@ function fmtYM(ym: YearMonth): string {
   return `${ym.y}-${String(ym.m).padStart(2, '0')}`;
 }
 
+function ymFromISO(iso: string): YearMonth {
+  const [y, m] = iso.split('-').map(Number);
+  return { y, m };
+}
+
+const MONTH_JUMP_COUNT = 8;
+
 const EMPTY_ROOM: Room = {
   id: '',
   name: '',
@@ -411,8 +418,8 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
   };
 
   // Booking Dates & Selection (Defaults to N/A until selected)
-  const [inlineYM, setInlineYM] = useState<YearMonth>({ y: 2026, m: 11 }); // Shangri-La dual view: Nov 2026
-  const [popoverYM, setPopoverYM] = useState<YearMonth>({ y: 2026, m: 11 });
+  const [inlineYM, setInlineYM] = useState<YearMonth>(() => ymFromISO(getManilaTodayISO()));
+  const [popoverYM, setPopoverYM] = useState<YearMonth>(() => ymFromISO(getManilaTodayISO()));
   const [checkIn, setCheckIn] = useState<string | null>(null);
   const [checkOut, setCheckOut] = useState<string | null>(null);
   const [hoverDate, setHoverDate] = useState<string | null>(null);
@@ -606,6 +613,10 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
 
   // Earliest selectable check-in: today in Manila (the reservation API rejects past dates).
   const todayISO = useMemo(() => getManilaTodayISO(), []);
+  const monthJumpOptions = useMemo(() => {
+    const first = ymFromISO(todayISO);
+    return Array.from({ length: MONTH_JUMP_COUNT }, (_, i) => shiftYM(first, i));
+  }, [todayISO]);
 
   // ---------------------------------------------------------------------------
   // 1. SUPABASE DATA FETCH & REALTIME SUBSCRIPTIONS
@@ -1402,7 +1413,7 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
   const applyQuickPreset = (preset: 'weekend' | 'stay3' | 'stay5') => {
     setDateLookup(null);
     // Find next available span
-    let start = todayISO < '2026-11-01' ? '2026-11-06' : todayISO;
+    const start = todayISO;
     if (preset === 'weekend') {
       // Find upcoming Friday
       let dt = parseLocal(start);
@@ -2738,14 +2749,11 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
                     aria-label="Jump to month"
                     className="px-3.5 py-1.5 rounded-xl border border-white/15 bg-[#0B1426] text-xs font-semibold text-white focus:outline-none focus:border-cyan cursor-pointer"
                   >
-                    <option value="2026-11">November 2026</option>
-                    <option value="2026-12">December 2026</option>
-                    <option value="2027-01">January 2027</option>
-                    <option value="2027-02">February 2027</option>
-                    <option value="2027-03">March 2027</option>
-                    <option value="2027-04">April 2027</option>
-                    <option value="2027-05">May 2027</option>
-                    <option value="2027-06">June 2027</option>
+                    {monthJumpOptions.map((ym) => (
+                      <option key={fmtYM(ym)} value={fmtYM(ym)}>
+                        {MONTH_NAMES[ym.m]} {ym.y}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
