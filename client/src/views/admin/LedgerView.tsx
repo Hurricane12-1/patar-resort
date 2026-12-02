@@ -10,6 +10,7 @@ import { stayPayment } from '../../lib/stayPayment';
 import '../../styles/analytics-views.css';
 import '../../styles/reservation-view.css';
 import '../../styles/ledger-folio-cards.css';
+import '../../styles/ledger-controls.css';
 import { ReservationViewDialog } from '../../components/admin/modals/ReservationViewDialog';
 import { api } from '../../lib/api';
 import { resolveReservationOfferingType, getManilaTodayISO, addDaysISO, OfferingType } from '../../lib/offeringSpecs';
@@ -293,7 +294,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
       {/* 1. TOP VIEW SWITCHER & ACTIONS BAR (MATCHING SCREENSHOT) */}
       <div className="pms-view-bar">
         {/* Left: Segmented Switcher */}
-        <div className={`pms-view-switcher ${!isLightMode ? 'dark' : ''}`}>
+        <div className={`pms-view-switcher ledger-view-switcher ${!isLightMode ? 'dark' : ''}`}>
           <button
             type="button"
             className={`pms-view-tab ${ledgerSubView === 'stay_folios' ? 'active' : ''} ${!isLightMode ? 'dark' : ''}`}
@@ -1203,11 +1204,12 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
 
           {/* Search Bar & Clean Filter Dropdown */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <label style={{ fontSize: '.8rem', fontWeight: 800, color: themeText, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <i className="fas fa-filter" style={{ color: '#0EA5E9' }} /> Filter Status:
               </label>
               <select
+                className="ledger-filter-control"
                 value={reservationFilter}
                 onChange={(e) => setReservationFilter(e.target.value)}
                 style={{
@@ -1235,6 +1237,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                 <option value="cancelled">Cancelled ({statusCounts.cancelled})</option>
               </select>
               <select
+                className="ledger-filter-control"
                 aria-label="Filter Offering Type"
                 value={bookingTypeFilter}
                 onChange={(e) => setBookingTypeFilter(e.target.value as 'all' | OfferingType)}
@@ -1261,7 +1264,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
 
               <div style={{ position: 'relative', width: 240, maxWidth: '100%' }}>
                 <input
-                  className="search"
+                  className="search ledger-filter-control"
                   placeholder="Search guest, room, phone…"
                   value={reservationSearch}
                   onChange={(e) => setReservationSearch(e.target.value)}

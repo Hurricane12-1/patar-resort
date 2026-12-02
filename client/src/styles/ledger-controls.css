@@ -1,0 +1,14 @@
+/* Ledger controls on phones and tablets: 44px touch targets, and the view tabs fit a 360px screen. */
+@media (max-width: 1024px) {
+  .ledger-filter-control,
+  .ledger-view-switcher .pms-view-tab {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 400px) {
+  .ledger-view-switcher .pms-view-tab {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
