@@ -1,0 +1,319 @@
+/* Admin room cards. The info region holds a stretched button, so a click on the
+   text, the amenities or the empty space opens the room's info view. The content
+   above it lets clicks through, and only real controls turn pointer events back on. */
+.rv-room-card-info {
+  position: relative;
+}
+
+.rv-room-card-info:hover {
+  background-color: rgba(0, 102, 153, 0.08);
+}
+
+.rv-room-card-open {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.rv-room-card-open:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -3px;
+}
+
+.rv-room-card-content {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.rv-room-card-content button,
+.rv-room-card-content select,
+.rv-room-card-content a {
+  pointer-events: auto;
+}
+
+.rv-room-card .room-image-carousel button:focus-visible,
+.rv-room-info-body .room-image-carousel button:focus-visible {
+  opacity: 1 !important;
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.rv-room-info-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.rv-room-info-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(15, 23, 42, 0.6);
+  cursor: pointer;
+}
+
+.rv-room-info-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 92vh;
+  max-height: 92dvh;
+  border-radius: 20px 20px 0 0;
+  overflow: hidden;
+  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.45);
+}
+
+.rv-room-info-dialog.is-light {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.rv-room-info-dialog.is-dark {
+  background: #0b1120;
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+@media (min-width: 640px) {
+  .rv-room-info-layer {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .rv-room-info-dialog {
+    max-width: 640px;
+    border-radius: 20px;
+  }
+}
+
+.rv-room-info-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 16px 0 20px;
+}
+
+.rv-room-info-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rv-room-info-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.rv-room-info-tag.is-active {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.rv-room-info-tag.is-maintenance {
+  background: #ffe4e6;
+  color: #9f1239;
+}
+
+.rv-room-info-dialog.is-dark .rv-room-info-tag {
+  background: rgba(14, 165, 233, 0.18);
+  color: #bae6fd;
+}
+
+.rv-room-info-dialog.is-dark .rv-room-info-tag.is-active {
+  background: rgba(5, 150, 105, 0.22);
+  color: #6ee7b7;
+}
+
+.rv-room-info-dialog.is-dark .rv-room-info-tag.is-maintenance {
+  background: rgba(244, 63, 94, 0.2);
+  color: #fda4af;
+}
+
+.rv-room-info-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #64748b;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.rv-room-info-close:hover {
+  background: #f1f5f9;
+}
+
+.rv-room-info-close:active {
+  background: #e2e8f0;
+}
+
+.rv-room-info-close:focus-visible {
+  outline: 3px solid #0369a1;
+  outline-offset: 2px;
+}
+
+.rv-room-info-dialog.is-dark .rv-room-info-close {
+  background: transparent;
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.rv-room-info-dialog.is-dark .rv-room-info-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.rv-room-info-dialog.is-dark .rv-room-info-close:active {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.rv-room-info-dialog.is-dark .rv-room-info-close:focus-visible {
+  outline-color: #38bdf8;
+}
+
+.rv-room-info-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px max(24px, env(safe-area-inset-bottom));
+}
+
+.rv-room-info-body .room-image-carousel {
+  border-radius: 14px !important;
+}
+
+.rv-room-info-title {
+  margin: 0;
+  color: inherit;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.rv-room-info-description {
+  margin: 0;
+  color: #334155;
+  font-size: 0.95rem;
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.rv-room-info-dialog.is-dark .rv-room-info-description {
+  color: #cbd5e1;
+}
+
+.rv-room-info-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rv-room-info-section h3 {
+  margin: 0;
+  color: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.rv-room-info-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+}
+
+@media (min-width: 480px) {
+  .rv-room-info-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.rv-room-info-row {
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.rv-room-info-row dt {
+  color: #475569;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.rv-room-info-row dd {
+  margin: 4px 0 0;
+  color: #0f172a;
+  font-size: 0.95rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rv-room-info-dialog.is-dark .rv-room-info-row {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.rv-room-info-dialog.is-dark .rv-room-info-row dt {
+  color: #cbd5e1;
+}
+
+.rv-room-info-dialog.is-dark .rv-room-info-row dd {
+  color: #f8fafc;
+}
+
+.rv-room-info-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rv-room-info-chips li {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #0f172a;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.rv-room-info-dialog.is-dark .rv-room-info-chips li {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+}

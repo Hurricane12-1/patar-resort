@@ -11,6 +11,8 @@ import {
   OfferingType,
 } from '../../lib/offeringSpecs';
 import { ResortSpinner, SkeletonTable } from '../../components/LoadingAnimations';
+import { RoomInfoDialog } from '../../components/admin/modals/RoomInfoDialog';
+import '../../styles/room-inventory.css';
 
 export interface RoomInventoryViewProps {
   roomsList: any[];
@@ -132,6 +134,32 @@ export const RoomInventoryView: React.FC<RoomInventoryViewProps> = ({
   }, [inventorySearch]);
 
   const [offeringFilter, setOfferingFilter] = useState<'room' | 'cottage'>('room');
+  const [infoRoomId, setInfoRoomId] = useState<string | null>(null);
+
+  const getRoomState = (room: any) => {
+    const isRoomActive = roomMaintenanceOverrides[room.id] !== undefined
+      ? roomMaintenanceOverrides[room.id]
+      : Boolean(room.is_active);
+
+    const matchingBookings = (Array.isArray(allBookings) ? allBookings : []).filter((b: any) => {
+      if (!b) return false;
+      const currStatus = bookingStatusOverrides[b.id] || b.status;
+      if (currStatus === 'cancelled') return false;
+      const matchId = b.room_id && room.id && String(b.room_id) === String(room.id);
+      const matchName = b.room_name && room.name && String(b.room_name).toLowerCase().trim() === String(room.name).toLowerCase().trim();
+      return matchId || matchName;
+    });
+
+    const primaryBooking = matchingBookings[0] || null;
+    const primaryBookingStatus = primaryBooking
+      ? (bookingStatusOverrides[primaryBooking.id] || primaryBooking.status || 'pending')
+      : null;
+
+    return { isRoomActive, primaryBooking, primaryBookingStatus };
+  };
+
+  const infoRoom = infoRoomId === null ? null : roomsList.find((room) => String(room.id) === infoRoomId) ?? null;
+  const infoState = infoRoom ? getRoomState(infoRoom) : null;
 
   return (
     <div className="panel" style={{ background: themeCardBg, border: `1px solid ${themeBorder}`, borderRadius: 16, padding: 24, boxShadow: themeShadow }}>
@@ -259,27 +287,12 @@ export const RoomInventoryView: React.FC<RoomInventoryViewProps> = ({
                 ? room.images
                 : (room.image_url ? [room.image_url] : []);
 
-              const isRoomActive = roomMaintenanceOverrides[room.id] !== undefined
-                ? roomMaintenanceOverrides[room.id]
-                : Boolean(room.is_active);
-
-              const matchingBookings = (Array.isArray(allBookings) ? allBookings : []).filter((b: any) => {
-                if (!b) return false;
-                const currStatus = bookingStatusOverrides[b.id] || b.status;
-                if (currStatus === 'cancelled') return false;
-                const matchId = b.room_id && room.id && String(b.room_id) === String(room.id);
-                const matchName = b.room_name && room.name && String(b.room_name).toLowerCase().trim() === String(room.name).toLowerCase().trim();
-                return matchId || matchName;
-              });
-
-              const primaryBooking = matchingBookings[0] || null;
-              const primaryBookingStatus = primaryBooking
-                ? (bookingStatusOverrides[primaryBooking.id] || primaryBooking.status || 'pending')
-                : null;
+              const { isRoomActive, primaryBooking, primaryBookingStatus } = getRoomState(room);
 
               return (
                 <div
                   key={room.id}
+                  className="rv-room-card"
                   style={{
                     background: isLightMode ? '#FFFFFF' : 'rgba(15,23,42,0.85)',
                     border: `1px solid ${themeBorder}`,
@@ -300,6 +313,7 @@ export const RoomInventoryView: React.FC<RoomInventoryViewProps> = ({
                     height={185}
                     autoScroll={true}
                     interval={3500}
+                    onImageClick={() => setInfoRoomId(String(room.id))}
                     badge={
                       <span className="pill" style={{ background: 'rgba(14,165,233,0.85)', color: '#FFFFFF', fontWeight: 800, fontSize: '.72rem', backdropFilter: 'blur(4px)' }}>
                         {getOfferingLabel(inferOfferingType(room))}
@@ -307,8 +321,14 @@ export const RoomInventoryView: React.FC<RoomInventoryViewProps> = ({
                     }
                   />
 
-                  <div style={{ padding: 18, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                    <div>
+                  <div className="rv-room-card-info" style={{ padding: 18, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                    <button
+                      type="button"
+                      className="rv-room-card-open"
+                      aria-label={`View details for ${room.name}`}
+                      onClick={() => setInfoRoomId(String(room.id))}
+                    />
+                    <div className="rv-room-card-content">
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                         <h4 style={{ margin: 0, fontSize: '1.15rem', color: themeText }}>{room.name}</h4>
                         <button
@@ -576,7 +596,7 @@ export const RoomInventoryView: React.FC<RoomInventoryViewProps> = ({
                       )}
                     </div>
 
-                    <div style={{ borderTop: `1px solid ${themeBorder}`, paddingTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div className="rv-room-card-content" style={{ borderTop: `1px solid ${themeBorder}`, paddingTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <div>
                         <span style={{ fontSize: '.72rem', color: themeMuted, display: 'block' }}>Rate per night</span>
                         <b style={{ fontSize: '1.15rem', color: '#10B981' }}>{money(room.rate_php)}</b>
@@ -627,6 +647,21 @@ export const RoomInventoryView: React.FC<RoomInventoryViewProps> = ({
           </div>
         );
       })()}
+
+      {infoRoom && infoState && (
+        <RoomInfoDialog
+          room={infoRoom}
+          isActive={infoState.isRoomActive}
+          booking={infoState.primaryBooking
+            ? {
+                status: infoState.primaryBookingStatus ?? 'pending',
+                stay: formatDates(infoState.primaryBooking.check_in, infoState.primaryBooking.check_out),
+              }
+            : null}
+          isLightMode={isLightMode}
+          onClose={() => setInfoRoomId(null)}
+        />
+      )}
     </div>
   );
 };
