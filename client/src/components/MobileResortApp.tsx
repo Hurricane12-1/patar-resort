@@ -433,7 +433,6 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
   } | null>(null);
   const [activeField, setActiveField] = useState<'checkin' | 'checkout'>('checkin');
   const [cardDrawer, setCardDrawer] = useState<'none' | 'calendar' | 'guests'>('none');
-  const [showStayDetails, setShowStayDetails] = useState(false);
   const [drawerCategory, setDrawerCategory] = useState<'all' | 'room' | 'cottage'>('all');
   const roomCarouselRef = useRef<HTMLDivElement>(null);
 
@@ -2935,10 +2934,22 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
 
               <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-xs">
                 <span className="text-white/60">{pickedRooms.length > 1 ? 'Rooms' : 'Room'}</span>
-                <span className="min-w-0 break-words text-right font-semibold text-white">
-                  {pickedRooms.length === 0
-                    ? 'Not selected yet'
-                    : `${pickedRoomsLabel} · up to ${selectedCapacity} ${selectedCapacity === 1 ? 'guest' : 'guests'}`}
+                <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 text-right font-semibold text-white">
+                  <span className="min-w-0 break-words">
+                    {pickedRooms.length === 0
+                      ? 'Not selected yet'
+                      : `${pickedRoomsLabel} · up to ${selectedCapacity} ${selectedCapacity === 1 ? 'guest' : 'guests'}`}
+                  </span>
+                  {pickedRooms.map((room) => (
+                    <button
+                      key={room.id}
+                      type="button"
+                      onClick={() => setDetailRoomId(room.id)}
+                      className="min-h-11 cursor-pointer text-xs font-semibold text-[#F3D9A4] underline hover:text-white"
+                    >
+                      {pickedRooms.length > 1 ? `${room.name} details` : 'View details'}
+                    </button>
+                  ))}
                 </span>
               </div>
 
@@ -3168,7 +3179,15 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
                 const money = (amount: number) => (showPrices ? formatPHP(amount) : '—');
                 return (
                   <div className="mt-5 pt-4 border-t border-white/10 space-y-2.5 text-sm text-white/80">
-                    <div className="flex justify-between font-bold text-base text-white">
+                    <div className="flex justify-between">
+                      <span className="underline text-white/70">
+                        {showPrices
+                          ? `${formatPHP(nightlyTotal)} × ${totalNights} nights${pickedRooms.length > 1 ? ` · ${pickedRooms.length} rooms` : ''}`
+                          : 'Room × nights'}
+                      </span>
+                      <span className="text-white font-medium">{money(priceBreakdown.nightsTotal)}</span>
+                    </div>
+                    <div className="pt-3 border-t border-white/10 flex justify-between font-bold text-base text-white">
                       <span>Total Stay Amount</span>
                       <span className="text-cyan font-serif text-xl font-bold">{money(priceBreakdown.grandTotal)}</span>
                     </div>
@@ -3176,6 +3195,10 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
                       <div className="flex justify-between font-bold text-cyan bg-cyan/15 px-3 py-2 rounded-xl border border-cyan/40">
                         <span>50% Downpayment (Required)</span>
                         <span className="font-serif text-sm font-bold">{money(priceBreakdown.downpaymentRequired)}</span>
+                      </div>
+                      <div className="flex justify-between text-white/70 px-2.5">
+                        <span>50% Balance on Check-in</span>
+                        <span className="text-white font-semibold">{money(priceBreakdown.remainingBalance)}</span>
                       </div>
                       <p className="text-[10px] text-white/60 px-2.5 pt-0.5">
                         {showPrices ? (
@@ -3189,30 +3212,6 @@ export default function MobileResortApp({ embedded = false }: { embedded?: boole
                         )}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowStayDetails((open) => !open)}
-                      aria-expanded={showStayDetails}
-                      className="w-full min-h-11 text-xs font-semibold text-[#F3D9A4] underline hover:text-white cursor-pointer"
-                    >
-                      {showStayDetails ? 'Hide details' : 'View details'}
-                    </button>
-                    {showStayDetails && (
-                      <div className="space-y-2.5">
-                        <div className="flex justify-between">
-                          <span className="underline text-white/70">
-                            {showPrices
-                              ? `${formatPHP(nightlyTotal)} × ${totalNights} nights${pickedRooms.length > 1 ? ` · ${pickedRooms.length} rooms` : ''}`
-                              : 'Room × nights'}
-                          </span>
-                          <span className="text-white font-medium">{money(priceBreakdown.nightsTotal)}</span>
-                        </div>
-                        <div className="flex justify-between text-white/70">
-                          <span>50% Balance on Check-in</span>
-                          <span className="text-white font-semibold">{money(priceBreakdown.remainingBalance)}</span>
-                        </div>
-                      </div>
-                    )}
                   </div>
                 );
               })()}
