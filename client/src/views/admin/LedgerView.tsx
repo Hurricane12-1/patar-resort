@@ -9,7 +9,7 @@ import { exportReservationsCSV } from '../../lib/ledgerUtils';
 import { stayPayment } from '../../lib/stayPayment';
 import '../../styles/analytics-views.css';
 import '../../styles/reservation-view.css';
-import '../../styles/ledger-folio-cards.css';
+import '../../styles/ledger-folio-table.css';
 import '../../styles/ledger-controls.css';
 import { ReservationViewDialog } from '../../components/admin/modals/ReservationViewDialog';
 import { api } from '../../lib/api';
@@ -1287,7 +1287,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
 
           {/* Reservations Ledger Table */}
           {(
-            <div className="table-wrap folio-table-wrap" style={{ background: isLightMode ? '#FFFFFF' : 'rgba(15,23,42,0.85)', border: `1px solid ${themeBorder}`, borderRadius: 12 }}>
+            <div className="table-wrap" style={{ background: isLightMode ? '#FFFFFF' : 'rgba(15,23,42,0.85)', border: `1px solid ${themeBorder}`, borderRadius: 12 }}>
               <table className="table folio-table" role="table" aria-label="Reservations" style={{ color: themeText }}>
                 <thead role="rowgroup">
                   <tr role="row" style={{ background: isLightMode ? '#F1F5F9' : 'rgba(30,41,59,0.8)' }}>
@@ -1327,10 +1327,10 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                           </div>
                         </div>
                       </td>
-                      <td role="cell" data-label="Room">
+                      <td role="cell">
                         <b>{reservationRoomName(b, roomNames) || <span style={{ fontWeight: 400, color: themeMuted }}>No room assigned</span>}</b>
                       </td>
-                      <td role="cell" data-label="Stay Dates">
+                      <td role="cell">
                         <div>
                           <span>{fmtDate(b.check_in)} → {fmtDate(b.check_out)}</span>
                           <span style={{ marginLeft: 6, fontSize: '.72rem', background: isLightMode ? '#F1F5F9' : 'rgba(255,255,255,0.08)', padding: '2px 6px', borderRadius: 6, color: themeMuted }}>
@@ -1338,21 +1338,21 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                           </span>
                         </div>
                       </td>
-                      <td role="cell" data-label="Party">
+                      <td role="cell">
                         <span style={{ fontSize: '.82rem' }}>{b.guests || 2} Guests</span>
                       </td>
-                      <td role="cell" data-label="Total Amount">
+                      <td role="cell">
                         <b>{money(b.total_php)}</b>
                         <small style={{ display: 'block', color: themeMuted, fontSize: '.72rem' }}>{b.payment_method || 'GCash'}</small>
                       </td>
-                      <td role="cell" data-label="Status">
+                      <td role="cell">
                         <StatusPill
                           status={b.status}
                           paymentStatus={b.payment_status}
                           onClick={() => setTimelineBooking(b)}
                         />
                       </td>
-                      <td role="cell" data-label="Payment">
+                      <td role="cell">
                         {(() => {
                           const pay = paymentSummary(b);
                           return (
@@ -1379,7 +1379,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                     </tr>
                   ))}
                   {Array.from({ length: Math.max(0, MIN_LIST_ROWS - (folioViewLimit === 'all' ? filteredBookings.length : Math.min(folioViewLimit, filteredBookings.length))) }).map((_, emptyIndex) => (
-                    <tr key={`empty_${emptyIndex}`} className="folio-filler-row" aria-hidden="true" style={{ borderBottom: `1px solid ${themeBorder}`, height: 64 }}>
+                    <tr key={`empty_${emptyIndex}`} aria-hidden="true" style={{ borderBottom: `1px solid ${themeBorder}`, height: 64 }}>
                       <td colSpan={8} />
                     </tr>
                   ))}

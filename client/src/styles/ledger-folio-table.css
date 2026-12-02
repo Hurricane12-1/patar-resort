@@ -1,0 +1,14 @@
+/* The status button clears its outline inline, so the focus ring is drawn here. */
+.admin-portal.light-mode .table-wrap table.folio-table .status-pill-btn:focus-visible,
+.admin-portal.light-mode .table-wrap table.folio-table .rv-reservation-name:focus-visible {
+  outline: 2px solid #006699 !important;
+  outline-offset: 2px;
+  box-shadow: none !important;
+}
+
+.admin-portal.dark-mode .table-wrap table.folio-table .status-pill-btn:focus-visible,
+.admin-portal.dark-mode .table-wrap table.folio-table .rv-reservation-name:focus-visible {
+  outline: 2px solid #38BDF8 !important;
+  outline-offset: 2px;
+  box-shadow: none !important;
+}
