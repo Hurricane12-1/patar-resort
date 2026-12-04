@@ -1,6 +1,6 @@
 # Rock View Beach Resort: What the System Does
 
-Last updated: 30 November 2026
+Last updated: 4 December 2026
 
 ## About this document
 
@@ -19,7 +19,7 @@ What has been checked:
 | Area | Status |
 | :--- | :--- |
 | The resort website | Working |
-| Booking a stay | Working. Payments run in test mode. |
+| Booking a stay | Working. Payments run in test mode, and guests pay by card for now. |
 | Guest accounts and sign-in | Sign-in works. Creating a new account needs an emailed code, and email is not switched on for the live website yet. |
 | The guest account area | Working |
 | Help, chat, and requests | Working |
@@ -46,9 +46,9 @@ A guest with a verified account can book one or more rooms online and secure the
 
 ### How a booking works
 
-1. The guest picks dates and a room on a calendar. Quick picks include the next open weekend, a 3-night stay, and a 5-night retreat.
+1. The guest picks a check-in and a check-out date on a calendar that opens on the current month, and moves between months with the arrows. The rooms that are free for that stay appear once the check-out date is picked.
 2. The price appears straight away, line by line, with the downpayment.
-3. The guest enters their name, email, and Philippine mobile number, chooses how they will pay (GCash, Maya, or card), and adds any special requests.
+3. The guest enters their name, email, and Philippine mobile number, chooses how they will pay, and adds any special requests. For now the choice is a credit or debit card, including cards saved in the guest's profile, because GCash and Maya are hidden.
 4. A review screen shows everything. Nothing is saved until the guest confirms.
 5. The guest pays the downpayment within 15 minutes using a QR code, shown on screen and also emailed. Bookings that stay unpaid are released automatically, so the room goes back on sale.
 
@@ -58,6 +58,7 @@ Payments are in test mode for now: the system confirms the payment by itself abo
 
 - The system can pick the best room for the group, or the guest can choose. One booking can include more than one room.
 - Each room shows its price per night and whether it is free on the chosen dates.
+- Each room card has a View details button that opens the room's photos, facts, and amenities, with a button to book that room. On a computer, hovering over a card also shows a short summary.
 - The guest counts adults (13 and up), children (2 to 12), and infants (under 2). Infants do not count toward a room's capacity.
 - A color key on the calendar shows what is available, selected, already booked, and the guest's own stays.
 
@@ -76,7 +77,7 @@ Payments are in test mode for now: the system confirms the payment by itself abo
 - A 2-hour cleaning gap is kept between one guest's check-out and the next guest's check-in.
 - A room under maintenance cannot be booked.
 - Each guest can make up to 3 bookings a month, and cancelled bookings still count. The first booking can include up to 2 rooms, and the second and third 1 room each.
-- The guest's email must be verified with a 6-digit code before booking.
+- The guest's email must be verified with a 6-digit code before booking. Signing in with Google or Facebook counts as verified. A guest whose email is not verified yet is sent to the sign-in page, and after signing in the booking carries on with a new QR code and a new 15-minute window. Their choices are kept for 10 minutes.
 - Each unpaid booking counts as a strike. Three strikes block the guest from booking online. They can still sign in, see their bookings, and contact the resort, and only an administrator can lift the block.
 
 ### Cancelling and refunds
@@ -92,7 +93,7 @@ Guests create an account in a few minutes and confirm their email with a 6-digit
 - **Creating an account.** The form checks that the email and mobile number are not already used, that the password has at least 8 characters with letters and numbers, and that the mobile number is a valid Philippine number. The guest agrees to the resort terms and privacy policy, which open in a small window over the form. The system then sends a 6-digit code by email, and by text message when a mobile number is given. The account is created when the guest enters the code within 10 minutes. Five wrong codes cancel the sign-up, and the guest can start again.
 - **Signing in.** With email and password, with Google or Facebook, or with a 6-digit code sent to their email (no password needed). The sign-in code works for 10 minutes. An account that has not confirmed its code cannot sign in.
 - **Email check.** The guest's email must be verified with a 6-digit code before a first booking.
-- **Forgot password.** The guest enters their email, receives a 6-digit code that works for 15 minutes, and then chooses a new password. The staff and administrator sign-in pages have the same option.
+- **Forgot password.** The guest enters their email, receives a 6-digit code by email (and by text message when the account has a mobile number) that works for 15 minutes, and then chooses a new password. The staff and administrator sign-in pages have the same option.
 - **Staff and administrator sign-in.** Staff and administrators sign in on their own pages. The administrator page is checked against the resort's list of administrators.
 - **Deleting data.** Guests can ask for their data to be deleted from a request page, including requests that come from Facebook.
 
@@ -101,7 +102,7 @@ Guests create an account in a few minutes and confirm their email with a 6-digit
 After signing in, a guest sees their own area with their stays, profile, help, and booking. On phones a bar at the bottom switches between them.
 
 - **My stays.** Counts of upcoming stays, nights booked, and completed stays, with filters for upcoming, completed, cancelled, and all. Each stay shows its status, how long free cancellation remains, how much would be refunded, and a printable voucher with a barcode. A panel lists check-in (2:00 PM), check-out (12:00 noon), the address, directions, and the front desk phone number.
-- **Profile.** The guest's name and mobile number (the email cannot be changed here), home address, and an emergency contact. Saved payment methods (GCash, Maya, or a card) keep only the brand, the last 4 digits, and the expiry date, and for now stay on the guest's own device. The guest can switch text and email updates on or off, add standing special requests, change their password, and sign out.
+- **Profile.** The guest's name and mobile number (the email cannot be changed here), home address, and an emergency contact. Saved cards keep only the brand, the last 4 digits, and the expiry date, and for now stay on the guest's own device. The guest can switch text and email updates on or off, add standing special requests, change their password, and sign out.
 - **Help.** A search box, the chat assistant with quick questions, buttons to call, text, or email the resort, directions, and 18 answers to common questions in 6 groups.
 - **Book.** The same booking page described above.
 - **Earlier guest portal.** An earlier version is still available. It adds a "What to Expect" guide, a digital pass for the stay, ordering of in-room services and tours with an order tracker, and a form to report a problem with a booking.
@@ -158,13 +159,13 @@ The administrator area has 11 sections, and two of them are built but currently 
 | Section | What it does |
 | :--- | :--- |
 | Dashboard and analytics | Headline numbers for visitors, bookings, revenue, and occupancy. Charts of sales, weekly performance, and sales trends. Guest lifetime value and ratings. A list of booked stays and a plain-language guide to every number. A room-by-room view of busy days, a booking funnel, and a satisfaction score based on guest feedback and reviews. A live activity feed, plus print and spreadsheet download. Only administrators see these figures. |
-| Reservations | Each stay's bill with an editor and refunds, room availability, the resort's accounting books, daily occupancy and arrivals by weekday, the revenue forecast, and a form for manual bookings. |
+| Reservations | Each stay's bill with an editor and refunds, room availability, the resort's accounting books, daily occupancy and arrivals by weekday, the revenue forecast, and a form for manual bookings. Clicking a guest's name or View details opens a reservation with its guest, stay, payment, and notes, and every action can be taken from there, including Edit, Receipt & folio, and Status timeline. The Actions menu groups routine actions, status changes, refunds, and then Cancel and Remove. |
 | Notifications | Alerts for new bookings, requests, and sign-ups, which can be marked as read, deleted, or opened for details. |
-| Room management | Add and edit rooms and cottages with rates, capacity, number of units, photos, specifications, and an on/off switch. Removing a room first clears what depends on it. The same area tracks supplies: administrators can add items, change stock counts, and remove items. |
+| Room management | Add and edit rooms and cottages with rates, capacity, number of units, photos, specifications, and an on/off switch. Clicking a room card opens a read-only view with its photos, description, rate, capacity, units, current booking status, features, and amenities. Removing a room first clears what depends on it. The same area tracks supplies: administrators can add items, change stock counts, and remove items. |
 | Price approvals (hidden) | Staff can ask to change a price. The administrator approves it immediately, gives the employee a one-time approval code that expires, or declines with a note. |
 | Customer services | Every guest chat, to read and answer. |
 | Requests list | All guest requests in a table with filters for status, category, and priority, a search box, sorting, and staff actions. |
-| Staff and accounts | Search by name, email, or phone with filters for staff, administrators, and customers. Add staff accounts, change roles, edit details, reset passwords, and delete accounts. Add a strike, block, or unblock a guest from booking online, and release a device that was blocked for suspicious activity. |
+| Staff and accounts | Search by name, email, or phone with filters for staff, administrators, and customers. Add staff accounts, change roles, edit details, reset passwords, and delete accounts. Add a strike, block, or unblock a guest from booking online, and release a device that was blocked for suspicious activity. Administrators can also put a guest account on a blocklist or a whitelist. A blocked account cannot sign in, ask for sign-in or sign-up codes, open a new account with the same email or mobile number, or book. A whitelisted account skips the per-address, per-visitor, and per-number limits on codes, but the whole-system caps still apply. Only administrators can change either list, and the lists work separately from the automatic booking strikes. |
 | Activity log | A record of what employees did and when guests signed in, with the device used. Filters, search, a detail view for each record, and a clear option. |
 | Backup and data tools (hidden) | A spreadsheet viewer, and a way to save and restore the accounting records. |
 | Profile and settings | The administrator's profile and photo, password change, the guest dashboard's headline and announcement banner with a live preview, the public home page's headline and pictures, and photo storage settings. |
@@ -204,11 +205,13 @@ The system protects guest accounts, guest information, and the resort itself fro
 
 ## Still being finalized
 
-These features are built, but they are not switched on yet, or they need details before the system is fully ready. This list is correct as of 30 November 2026.
+These features are built, but they are not switched on yet, or they need details before the system is fully ready. This list reflects the update of 2 December 2026. What is live on the website, including email, was last checked on 30 November 2026.
 
 | Item | Where it stands |
 | :--- | :--- |
 | Real online payments | Paused for now. Payments run in test mode. |
+| GCash and Maya | Hidden from guests for now, so guests pay by card. They can be switched back on later. |
+| Blocklist and whitelist | Built. They do nothing until a one-time setup step is run on the resort's database. |
 | Email | Not switched on for the live website, so emailed codes and confirmations do not arrive. Creating a new account needs the emailed code, so it waits on this. Signing in with a password, Google, or Facebook does not depend on it. |
 | Tax receipts | The resort's official tax registration details still need to be entered |
 | Price approvals and backup tools | Built, but hidden from the administrator menu for now |
