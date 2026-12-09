@@ -1865,6 +1865,40 @@ export const api = {
     details: string;
   }) =>
     req('/tickets', { method: 'POST', body }),
+  staffCreateTicket: (body: {
+    reservation_id?: string | null;
+    booking_code?: string | null;
+    is_other?: boolean;
+    guest_name?: string;
+    guest_email?: string;
+    guest_phone?: string;
+    room_name?: string;
+    category: string;
+    priority: 'normal' | 'urgent';
+    subject: string;
+    details: string;
+  }) =>
+    req('/tickets/staff', { method: 'POST', body }),
+  ticketBookingCandidates: async (q?: string) => {
+    const cleanQ = String(q || '').trim();
+    try {
+      const path = `/tickets/bookings${cleanQ ? `?q=${encodeURIComponent(cleanQ)}` : ''}`;
+      const rows = await req(path, { timeoutMs: 12000 });
+      if (Array.isArray(rows)) return rows;
+    } catch {}
+    try {
+      const sb = await ensureSupabaseSession();
+      const cols = 'id, booking_code, guest_id, guest_name, email, phone, status, check_in, check_out, rooms(name)';
+      let query = sb.from('reservations').select(cols);
+      if (cleanQ) {
+        const safe = cleanQ.replace(/[%_,]/g, ' ');
+        query = query.or(`booking_code.ilike.%${safe}%,guest_name.ilike.%${safe}%,phone.ilike.%${safe}%,email.ilike.%${safe}%`);
+      }
+      const { data, error } = await query.order('check_in', { ascending: false }).limit(200);
+      if (!error && Array.isArray(data)) return data;
+    } catch {}
+    return [];
+  },
   myTickets: async () => {
     const rows = await req('/tickets/mine');
     return Array.isArray(rows) ? rows : [];

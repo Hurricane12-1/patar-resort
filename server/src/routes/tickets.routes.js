@@ -41,6 +41,20 @@ const staffSchema = z.object({
   note: z.string().trim().max(500).optional().default(''),
 });
 
+const staffCreateSchema = z.object({
+  reservation_id: z.string().uuid().nullable().optional(),
+  booking_code: z.string().trim().max(40).nullable().optional(),
+  is_other: z.boolean().optional().default(false),
+  guest_name: z.string().trim().max(120).optional().default(''),
+  guest_email: z.string().trim().max(160).optional().default(''),
+  guest_phone: z.string().trim().max(40).optional().default(''),
+  room_name: z.string().trim().max(120).optional().default(''),
+  category: z.enum(CATEGORIES, { errorMap: () => ({ message: 'Choose a category.' }) }),
+  priority: z.enum(['normal', 'urgent']).default('normal'),
+  subject: z.string().trim().min(4, 'Give the ticket a short title.').max(80),
+  details: z.string().trim().min(10, 'Tell us a little more.').max(800),
+});
+
 /** The employee ID (for example RV-STF-001) of a staff account. Null for guests and for accounts with no employee record. */
 async function employeeIdFor(client, user) {
   if (!user) return null;
@@ -267,6 +281,135 @@ r.get('/tickets', authenticate, requireFrontDeskOrAdmin, asyncH(async (req, res)
   const { data, error } = await query;
   if (error) throw new ApiError(500, error.message);
   res.json(await withHandlers(client, data || []));
+}));
+
+/** GET /api/tickets/bookings: reservations list for staff on-the-spot ticket creation. */
+r.get('/tickets/bookings', authenticate, requireFrontDeskOrAdmin, asyncH(async (req, res) => {
+  const client = await getSystemAdminClient();
+  const q = String(req.query.q || '').trim().replace(/[%_,]/g, ' ');
+  const cols = 'id, booking_code, guest_id, guest_name, email, phone, status, check_in, check_out, rooms(name)';
+
+  if (q) {
+    const pattern = `%${q}%`;
+    const { data, error } = await client
+      .from('reservations')
+      .select(cols)
+      .or(`booking_code.ilike.${pattern},guest_name.ilike.${pattern},phone.ilike.${pattern},email.ilike.${pattern}`)
+      .order('check_in', { ascending: false })
+      .limit(150);
+    if (error) throw new ApiError(500, error.message);
+    return res.json(data || []);
+  }
+
+  const cutoffDate = new Date(Date.now() - 15 * 86_400_000).toISOString().slice(0, 10);
+  const [activeRes, recentOutRes, oldRes] = await Promise.all([
+    client
+      .from('reservations')
+      .select(cols)
+      .neq('status', 'checked_out')
+      .order('check_in', { ascending: false })
+      .limit(120),
+    client
+      .from('reservations')
+      .select(cols)
+      .eq('status', 'checked_out')
+      .gte('check_out', cutoffDate)
+      .order('check_out', { ascending: false })
+      .limit(80),
+    client
+      .from('reservations')
+      .select(cols)
+      .lt('check_out', cutoffDate)
+      .order('check_in', { ascending: false })
+      .limit(60),
+  ]);
+
+  if (activeRes.error) throw new ApiError(500, activeRes.error.message);
+  const seen = new Set();
+  const merged = [];
+  for (const row of [...(activeRes.data || []), ...(recentOutRes.data || []), ...(oldRes.data || [])]) {
+    if (!seen.has(row.id)) {
+      seen.add(row.id);
+      merged.push(row);
+    }
+  }
+  res.json(merged);
+}));
+
+/** POST /api/tickets/staff: staff/admin files an on-the-spot ticket for any booking or walk-in guest. */
+r.post('/tickets/staff', authenticate, requireFrontDeskOrAdmin, validate(staffCreateSchema), asyncH(async (req, res) => {
+  const client = await getSystemAdminClient();
+  const {
+    reservation_id,
+    booking_code,
+    is_other,
+    guest_name,
+    guest_email,
+    guest_phone,
+    room_name,
+    category,
+    priority,
+    subject,
+    details,
+  } = req.body;
+
+  let insertRow;
+  let notifyReservationId = null;
+
+  if (!is_other && reservation_id) {
+    const { data: booking } = await client
+      .from('reservations')
+      .select('id, booking_code, guest_id, email, guest_name, phone, rooms(name)')
+      .eq('id', reservation_id)
+      .maybeSingle();
+    if (!booking) throw new ApiError(404, 'Selected reservation could not be found.');
+    notifyReservationId = booking.id;
+    insertRow = {
+      guest_id: booking.guest_id || null,
+      guest_name: guest_name || booking.guest_name || 'Guest',
+      guest_email: guest_email || booking.email || null,
+      guest_phone: guest_phone || booking.phone || null,
+      reservation_id: booking.id,
+      booking_code: booking.booking_code || booking_code || null,
+      room_name: room_name || booking.rooms?.name || null,
+      category,
+      priority,
+      subject,
+      details,
+    };
+  } else {
+    const otherTrackingId = await generateOtherTrackingId(client);
+    insertRow = {
+      tracking_id: otherTrackingId,
+      guest_id: null,
+      guest_name: guest_name || 'Walk-in Guest',
+      guest_email: guest_email || null,
+      guest_phone: guest_phone || null,
+      reservation_id: null,
+      booking_code: null,
+      room_name: room_name || 'Others / On-the-spot Inquiry',
+      category,
+      priority,
+      subject,
+      details,
+    };
+  }
+
+  const { data: ticket, error } = await client
+    .from('tickets')
+    .insert(insertRow)
+    .select()
+    .single();
+  if (error) throw new ApiError(500, error.message);
+
+  await logEvent(client, ticket, req.user, 'filed', `${subject} (Created on the spot by staff)`);
+  notifyStaff({
+    type: 'ticket',
+    title: `${ticket.tracking_id}${priority === 'urgent' ? ' (urgent)' : ''}`,
+    body: `${subject} · ${category} · ${ticket.guest_name}`,
+    reservationId: notifyReservationId,
+  });
+  res.status(201).json(ticket);
 }));
 
 /** GET /api/tickets/:id/events: who did what on a ticket, oldest first. */

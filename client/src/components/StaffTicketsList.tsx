@@ -4,6 +4,7 @@ import { toast } from './Toasts';
 import { chevronSelectStyle } from '../lib/selectChevron';
 import { TicketViewDialog } from './admin/modals/TicketViewDialog';
 import { GuestFolioReceiptModal } from './admin/modals/GuestFolioReceiptModal';
+import { StaffCreateTicketDialog } from './admin/modals/StaffCreateTicketDialog';
 import { countOpenTickets } from '../lib/ticketCounts';
 
 interface StaffTicketsListProps {
@@ -107,6 +108,7 @@ export default function StaffTicketsList({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [pendingCloseTicketId, setPendingCloseTicketId] = useState<string | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const [receiptBooking, setReceiptBooking] = useState<any>(null);
 
   const [statusFilter, setStatusFilter] = useState('');
@@ -234,15 +236,25 @@ export default function StaffTicketsList({
             Open {counts.open || 0} · In progress {counts.in_progress || 0} · Resolved {counts.resolved || 0} · Closed {counts.closed || 0}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={load}
-          disabled={loading}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: 'none', background: '#006699', color: '#FFFFFF', fontSize: '.8rem', fontWeight: 700, cursor: loading ? 'wait' : 'pointer', opacity: loading ? 0.7 : 1 }}
-        >
-          <i className="fas fa-rotate-right" aria-hidden="true" />
-          {loading ? 'Loading…' : 'Refresh'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(true)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: 'none', background: '#059669', color: '#FFFFFF', fontSize: '.8rem', fontWeight: 700, cursor: 'pointer' }}
+          >
+            <i className="fas fa-plus" aria-hidden="true" />
+            Create Ticket
+          </button>
+          <button
+            type="button"
+            onClick={load}
+            disabled={loading}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: 'none', background: '#006699', color: '#FFFFFF', fontSize: '.8rem', fontWeight: 700, cursor: loading ? 'wait' : 'pointer', opacity: loading ? 0.7 : 1 }}
+          >
+            <i className="fas fa-rotate-right" aria-hidden="true" />
+            {loading ? 'Loading…' : 'Refresh'}
+          </button>
+        </div>
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', marginBottom: 12 }}>
@@ -324,7 +336,7 @@ export default function StaffTicketsList({
       </p>
 
       <div style={{ overflowX: 'auto', border: `1px solid ${themeBorder}`, borderRadius: 10 }}>
-        <table style={{ width: '100%', minWidth: 1180, borderCollapse: 'collapse', color: themeText }}>
+        <table style={{ width: '100%', minWidth: 1020, borderCollapse: 'collapse', color: themeText }}>
           <thead>
             <tr>
               <th style={head}>Tracking ID</th>
@@ -495,6 +507,20 @@ export default function StaffTicketsList({
             setPendingCloseTicketId(null);
             setSelectedTicketId(null);
           }}
+        />
+      )}
+
+      {showCreateModal && (
+        <StaffCreateTicketDialog
+          isLightMode={isLightMode}
+          onCreated={async (created) => {
+            await load();
+            if (created?.id) {
+              setPendingCloseTicketId(null);
+              setSelectedTicketId(String(created.id));
+            }
+          }}
+          onClose={() => setShowCreateModal(false)}
         />
       )}
 
