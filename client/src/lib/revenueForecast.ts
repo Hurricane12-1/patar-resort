@@ -10,6 +10,7 @@
 // Covered by client/test/revenueForecast.test.ts, including a simulated backtest against the old model.
 
 export interface ForecastBooking {
+  id?: string | number | null;
   check_in?: string | null;
   check_out?: string | null;
   total_php?: number | string | null;
@@ -86,15 +87,27 @@ export function monthWindow(yearMonth: string): { start: number; endExclusive: n
   return { start, endExclusive, days: endExclusive - start };
 }
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}/;
+const INACTIVE_STATUSES = new Set(['cancelled', 'rejected', 'expired']);
+
+export function isActiveBooking(b: ForecastBooking): boolean {
+  const status = String(b?.status || '').trim().toLowerCase();
+  if (INACTIVE_STATUSES.has(status)) return false;
+  return Boolean(b?.check_in && ISO_DATE_RE.test(String(b.check_in).trim()));
+}
+
 function isActive(b: ForecastBooking): boolean {
-  return b.status !== 'cancelled' && Boolean(b.check_in);
+  return isActiveBooking(b);
 }
 
 function stayBounds(b: ForecastBooking): { checkIn: number; checkOut: number; dayUse: boolean } {
-  const checkIn = dayIndex(String(b.check_in));
-  const rawOut = b.check_out ? dayIndex(String(b.check_out)) : checkIn;
-  const dayUse = rawOut <= checkIn;
-  return { checkIn, checkOut: dayUse ? checkIn + 1 : rawOut, dayUse };
+  const checkIn = dayIndex(String(b.check_in).trim());
+  const rawOutStr = b.check_out ? String(b.check_out).trim() : '';
+  const rawOut = ISO_DATE_RE.test(rawOutStr) ? dayIndex(rawOutStr) : checkIn;
+  if (!Number.isFinite(checkIn)) return { checkIn: 0, checkOut: 0, dayUse: false };
+  const safeOut = Number.isFinite(rawOut) ? rawOut : checkIn;
+  const dayUse = safeOut <= checkIn;
+  return { checkIn, checkOut: dayUse ? checkIn + 1 : safeOut, dayUse };
 }
 
 // Nights of a stay that fall inside [windowStart, windowEndExclusive). A same-day stay counts as one
@@ -314,6 +327,152 @@ export function nextYearMonth(yearMonth: string): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
+export function prevYearMonth(yearMonth: string): string {
+  const [y, m] = yearMonth.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 2, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
 export function manilaTodayIso(nowMs = Date.now()): string {
   return new Date(nowMs + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/** Collect every YYYY-MM spanned by active bookings (including intermediate months), plus today's month. */
+export function listAvailableMonths(bookings: ForecastBooking[], todayIso = manilaTodayIso()): string[] {
+  const set = new Set<string>();
+  const curYm = String(todayIso || manilaTodayIso()).slice(0, 7);
+  if (/^\d{4}-\d{2}$/.test(curYm)) set.add(curYm);
+
+  for (const b of bookings || []) {
+    if (!isActiveBooking(b)) continue;
+    const { checkIn, checkOut } = stayBounds(b);
+    if (!Number.isFinite(checkIn) || checkOut <= checkIn) continue;
+    const startYm = isoFromIndex(checkIn).slice(0, 7);
+    const lastYm = isoFromIndex(checkOut - 1).slice(0, 7);
+    let ym = startYm;
+    let guard = 0;
+    while (ym <= lastYm && guard < 120) {
+      set.add(ym);
+      ym = nextYearMonth(ym);
+      guard += 1;
+    }
+  }
+
+  return Array.from(set).sort();
+}
+
+export interface DailySalesPoint {
+  date: string;
+  day: number;
+  label: string;
+  revenue: number;
+  value: number;
+}
+
+export interface MonthlySalesOverview {
+  days: DailySalesPoint[];
+  monthRevenue: number;
+  monthBookingsCount: number;
+  monthBookedNights: number;
+  monthOccupancyPct: number;
+  monthName: string;
+  yearStr: string;
+  daysInMonth: number;
+}
+
+/**
+ * Build the daily revenue series and monthly KPI totals from a single canonical booking calculation.
+ * Falls back to backend `dailyFallback` points only when `bookings` has no records.
+ */
+export function buildMonthlySalesSeries(input: {
+  bookings: ForecastBooking[];
+  yearMonth: string;
+  units: number;
+  dailyFallback?: Array<{ date?: string; day?: string; revenue_php?: number; bookings?: number; nights_sold?: number }>;
+}): MonthlySalesOverview {
+  const { bookings = [], yearMonth, units, dailyFallback = [] } = input;
+  const safeYm = /^\d{4}-\d{2}$/.test(String(yearMonth || '')) ? yearMonth : manilaTodayIso().slice(0, 7);
+  const [yStr, mStr] = safeYm.split('-');
+  const y = parseInt(yStr, 10);
+  const m = parseInt(mStr, 10);
+  const { start, endExclusive, days: daysInM } = monthWindow(safeYm);
+  const mDate = new Date(Date.UTC(y, m - 1, 1));
+  const mName = mDate.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+  const mShort = mDate.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+
+  const revByDay = new Float64Array(daysInM);
+  const staysByDay = new Int32Array(daysInM);
+  const monthBookingsSet = new Set<string>();
+  let activeCount = 0;
+
+  for (let idx = 0; idx < bookings.length; idx += 1) {
+    const b = bookings[idx];
+    if (!isActiveBooking(b)) continue;
+    activeCount += 1;
+    const { checkIn, checkOut } = stayBounds(b);
+    const from = Math.max(checkIn, start);
+    const to = Math.min(checkOut, endExclusive);
+    if (to <= from) continue;
+
+    const nights = Math.max(1, checkOut - checkIn);
+    const dailyRate = money(b.total_php) / nights;
+    const key = b.id != null && String(b.id) !== '' ? String(b.id) : `${checkIn}-${checkOut}-${idx}`;
+    monthBookingsSet.add(key);
+
+    for (let d = from; d < to; d += 1) {
+      const offset = d - start;
+      revByDay[offset] += dailyRate;
+      staysByDay[offset] += 1;
+    }
+  }
+
+  const useFallback = activeCount === 0 && Array.isArray(dailyFallback) && dailyFallback.length > 0;
+  const fallbackByDate = new Map<string, { revenue: number; stays: number }>();
+  if (useFallback) {
+    for (const row of dailyFallback) {
+      const dStr = String(row?.date || row?.day || '').slice(0, 10);
+      if (!dStr) continue;
+      const rev = money(row?.revenue_php);
+      const stays = Math.max(0, Math.round(money(row?.bookings ?? row?.nights_sold ?? 0)));
+      if (rev > 0 || stays > 0) {
+        fallbackByDate.set(dStr, { revenue: rev, stays });
+      }
+    }
+  }
+
+  const days: DailySalesPoint[] = [];
+  let fallbackRev = 0;
+  let fallbackNights = 0;
+  for (let day = 1; day <= daysInM; day += 1) {
+    const dStr = `${yStr}-${mStr}-${String(day).padStart(2, '0')}`;
+    const fb = fallbackByDate.get(dStr);
+    const revenue = useFallback && fb ? Math.round(fb.revenue) : Math.round(revByDay[day - 1]);
+    const stays = useFallback && fb ? fb.stays : staysByDay[day - 1];
+    fallbackRev += revenue;
+    fallbackNights += stays;
+
+    days.push({
+      date: dStr,
+      day,
+      label: `${mShort} ${day}`,
+      revenue,
+      value: stays,
+    });
+  }
+
+  const otb = monthOnTheBooks(bookings, safeYm, units);
+  const avail = Math.max(1, units) * daysInM;
+
+  return {
+    days,
+    monthRevenue: useFallback ? fallbackRev : otb.revenue,
+    monthBookingsCount: useFallback ? fallbackNights : monthBookingsSet.size,
+    monthBookedNights: useFallback ? fallbackNights : otb.soldNights,
+    monthOccupancyPct: useFallback
+      ? Number(((Math.min(fallbackNights, avail) / avail) * 100).toFixed(1))
+      : otb.occupancyPct,
+    monthName: mName,
+    yearStr: String(y),
+    daysInMonth: daysInM,
+  };
 }

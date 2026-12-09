@@ -61,3 +61,10 @@ Version Control/
 
 _backups/
 
+# AI agent & skill configs
+.agents/
+.claude/
+AGENTS.md
+GEMINI.md
+CLAUDE.md
+

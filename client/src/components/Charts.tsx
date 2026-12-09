@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
 // Multi-Segment Donut Pie Chart (Matching "User Activity" in reference UI)
 export function DonutChart({
@@ -511,6 +511,11 @@ export function AreaLineChart({
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
 
+  useEffect(() => {
+    setHoveredIdx(null);
+    setSelectedIdx(null);
+  }, [data]);
+
   if (loading) {
     return (
       <div role="status" aria-label="Loading" style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -558,17 +563,18 @@ export function AreaLineChart({
     );
   }
 
-  const metricOf = (d: any) => (Number(d.revenue) > 0 ? Number(d.revenue) : Number(d.value) || 0);
-  const rawMax = Math.max(...data.map(metricOf), 1);
-  const max = Math.ceil(rawMax / 1000) * 1000 || 10000;
+  const metricOf = (d: any) =>
+    d?.revenue !== undefined && d?.revenue !== null ? (Number(d.revenue) || 0) : (Number(d?.value) || 0);
+  const rawMax = Math.max(...data.map(metricOf), 0);
+  const max = rawMax > 0 ? (Math.ceil(rawMax / 1000) * 1000 || 1000) : 1000;
   const min = 0;
   const range = max - min;
 
   const w = 640;
-  const marginLeft = showYAxis ? 55 : 20;
-  const marginRight = 20;
-  const marginTop = 20;
-  const marginBottom = 28;
+  const marginLeft = showYAxis ? 52 : 18;
+  const marginRight = 16;
+  const marginTop = 10;
+  const marginBottom = 24;
   const plotW = w - marginLeft - marginRight;
   const plotH = height - marginTop - marginBottom;
 
@@ -607,7 +613,7 @@ export function AreaLineChart({
       <svg
         viewBox={`0 0 ${w} ${height}`}
         width="100%"
-        style={{ overflow: 'visible', cursor: 'crosshair' }}
+        style={{ display: 'block', overflow: 'visible', cursor: 'crosshair' }}
         onMouseLeave={() => setHoveredIdx(null)}
       >
         <defs>
@@ -705,34 +711,43 @@ export function AreaLineChart({
       </svg>
 
       {/* Floating Hover Tooltip */}
-      {hoveredIdx !== null && points[hoveredIdx] && (
-        <div
-          style={{
-            position: 'absolute',
-            left: `${(points[hoveredIdx].x / w) * 100}%`,
-            top: 0,
-            transform: 'translateX(-50%)',
-            background: isLightMode ? '#0F172A' : 'rgba(15, 23, 42, 0.95)',
-            border: '1px solid rgba(56, 189, 248, 0.4)',
-            borderRadius: 8,
-            padding: '6px 12px',
-            color: '#FFF',
-            fontSize: '.74rem',
-            boxShadow: '0 6px 16px rgba(0,0,0,0.3)',
-            pointerEvents: 'none',
-            zIndex: 10,
-            whiteSpace: 'nowrap',
-          }}
-        >
-          <b style={{ color: '#38BDF8', display: 'block', marginBottom: 2 }}>{points[hoveredIdx].label}</b>
-          <span style={{ color: '#F8FAFC', fontWeight: 700 }}>
-            Revenue: ₱{Number(points[hoveredIdx].revenue || 0).toLocaleString()}
-          </span>
-          <div style={{ fontSize: '.68rem', color: '#94A3B8', marginTop: 2 }}>
-            <i className="fas fa-lightbulb" style={{ color: '#F59E0B', marginRight: 6 }} />Click to view revenue driver
+      {hoveredIdx !== null && points[hoveredIdx] && (() => {
+        const pt = points[hoveredIdx];
+        const leftPct = (pt.x / w) * 100;
+        const shiftX = leftPct < 14 ? 'translateX(0%)' : leftPct > 86 ? 'translateX(-100%)' : 'translateX(-50%)';
+        const staysCount = Number(pt.value) || 0;
+        return (
+          <div
+            style={{
+              position: 'absolute',
+              left: `${leftPct}%`,
+              top: 0,
+              transform: shiftX,
+              background: isLightMode ? '#0F172A' : 'rgba(15, 23, 42, 0.95)',
+              border: '1px solid rgba(56, 189, 248, 0.4)',
+              borderRadius: 8,
+              padding: '6px 12px',
+              color: '#FFF',
+              fontSize: '.74rem',
+              boxShadow: '0 6px 16px rgba(0,0,0,0.3)',
+              pointerEvents: 'none',
+              zIndex: 10,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <b style={{ color: '#38BDF8', display: 'block', marginBottom: 2 }}>{pt.label}</b>
+            <span style={{ color: '#F8FAFC', fontWeight: 700, display: 'block' }}>
+              Revenue: ₱{Number(pt.revenue || 0).toLocaleString()}
+            </span>
+            <span style={{ color: '#CBD5E1', fontSize: '.7rem', display: 'block' }}>
+              Active stays: {staysCount} {staysCount === 1 ? 'unit-night' : 'unit-nights'}
+            </span>
+            <div style={{ fontSize: '.68rem', color: '#94A3B8', marginTop: 2 }}>
+              <i className="fas fa-lightbulb" style={{ color: '#F59E0B', marginRight: 6 }} />Click to view revenue driver
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

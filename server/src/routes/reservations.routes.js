@@ -633,15 +633,19 @@ r.patch('/reservations/:id/cancel', authenticate, asyncH(async (req, res) => {
 r.get('/reservations', authenticate, requireReservationDesk, asyncH(async (req, res) => {
   const sysClient = await getSystemAdminClient();
   const client = req.sb || sysClient;
-  let data = null;
+  const dbList = [];
   try {
-    const res = await client.from('reservations')
-      .select('*, profiles(full_name, phone, email), rooms(name, slug, category, amenities, rate_php)')
-      .order('check_in', { ascending: false }).limit(200);
-    data = res.data;
+    const pageSize = 1000;
+    for (let from = 0; from < 5000; from += pageSize) {
+      const res = await client.from('reservations')
+        .select('*, profiles(full_name, phone, email), rooms(name, slug, category, amenities, rate_php)')
+        .order('check_in', { ascending: false })
+        .range(from, from + pageSize - 1);
+      if (res.error || !Array.isArray(res.data) || res.data.length === 0) break;
+      dbList.push(...res.data);
+      if (res.data.length < pageSize) break;
+    }
   } catch {}
-
-  const dbList = Array.isArray(data) ? data : [];
   const localList = getLocalReservations();
 
   const mergedMap = new Map();

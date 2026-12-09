@@ -1,6 +1,14 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AreaLineChart, Sparkline } from '../../components/Charts';
 import { getManilaTodayISO, addDaysISO } from '../../lib/offeringSpecs';
+import {
+  isActiveBooking,
+  listAvailableMonths,
+  buildMonthlySalesSeries,
+  monthOnTheBooks,
+  prevYearMonth,
+  nextYearMonth,
+} from '../../lib/revenueForecast';
 import { api } from '../../lib/api.ts';
 import '../../styles/analytics-views.css';
 
@@ -63,7 +71,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     }
   };
 
-  const nonCancelledBookings = (allBookings || []).filter((b: any) => b.status !== 'cancelled');
+  const nonCancelledBookings = (allBookings || []).filter((b: any) => isActiveBooking(b));
   const filteredBookedList = (allBookings || []).filter((b: any) => {
     if (bookingStatusFilter !== 'all' && b.status !== bookingStatusFilter) return false;
     if (bookingSearch.trim()) {
@@ -76,91 +84,80 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     return true;
   });
 
-  const totalUnitsCount = Math.max(1, roomsList.reduce((s: number, r: any) => s + (Number(r.units) || 1), 0));
-  const activeBookings = (allBookings || []).filter((b: any) => b.status !== 'cancelled');
+  const unitSource = activeRoomsList.length > 0 ? activeRoomsList : roomsList;
+  const totalUnitsCount = Math.max(1, unitSource.reduce((s: number, r: any) => s + (Number(r.units) || 1), 0));
+  const activeBookings = nonCancelledBookings;
+  const todayIso = getManilaTodayISO();
 
-  // Find all calendar months with active bookings plus current month
-  const availableMonths = useMemo(() => {
-    const set = new Set<string>();
-    const now = new Date();
-    const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    set.add(curYm);
+  // Find all calendar months spanned by active bookings plus current Manila month
+  const availableMonths = useMemo(
+    () => listAvailableMonths(activeBookings, todayIso),
+    [activeBookings, todayIso]
+  );
 
-    activeBookings.forEach((b: any) => {
-      const cin = String(b.check_in || '').slice(0, 7);
-      const cout = String(b.check_out || '').slice(0, 7);
-      if (/^\d{4}-\d{2}$/.test(cin)) set.add(cin);
-      if (/^\d{4}-\d{2}$/.test(cout)) set.add(cout);
-    });
-
-    return Array.from(set).sort();
-  }, [activeBookings]);
-
-  // Compute stats per available month to identify populated months
+  // Compute canonical stats per available month (matching LedgerView's monthOnTheBooks)
   const activeMonthStats = useMemo(() => {
     const stats: Record<string, { revenue: number; bookingsCount: number }> = {};
     availableMonths.forEach((ym) => {
-      const [y, m] = ym.split('-').map(Number);
-      const daysInM = new Date(y, m, 0).getDate();
-      let rev = 0;
-      let count = 0;
-      activeBookings.forEach((b: any) => {
-        const cin = String(b.check_in || '').slice(0, 10);
-        const cout = String(b.check_out || cin).slice(0, 10);
-        const cinYm = cin.slice(0, 7);
-        const coutYm = cout.slice(0, 7);
-        if (cinYm === ym || coutYm === ym || (cin < `${ym}-31` && cout > `${ym}-01`)) {
-          count += 1;
-          const cinMs = new Date(cin).getTime();
-          const coutMs = new Date(cout).getTime();
-          const totalNights = Math.max(1, Math.round((coutMs - cinMs) / 86400000));
-          const dailyRate = (Number(b.total_php) || 0) / totalNights;
-          // Count days falling in this month
-          for (let d = 1; d <= daysInM; d++) {
-            const dStr = `${ym}-${String(d).padStart(2, '0')}`;
-            const occupies = (cin === cout) ? (cin === dStr) : (cin <= dStr && cout > dStr);
-            if (occupies) rev += dailyRate;
-          }
-        }
+      const summary = buildMonthlySalesSeries({
+        bookings: activeBookings,
+        yearMonth: ym,
+        units: totalUnitsCount,
+        dailyFallback: data?.daily,
       });
-      stats[ym] = { revenue: Math.round(rev), bookingsCount: count };
+      stats[ym] = {
+        revenue: summary.monthRevenue,
+        bookingsCount: summary.monthBookingsCount,
+      };
     });
     return stats;
-  }, [availableMonths, activeBookings]);
+  }, [availableMonths, activeBookings, totalUnitsCount, data?.daily]);
 
-  // Smart initial month: selects current month if it has bookings; otherwise picks the month with the most recent live data
+  // Smart initial month: selects current Manila month if it has bookings; otherwise picks the latest populated month
   const bestInitialMonth = useMemo(() => {
-    const now = new Date();
-    const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    if (activeMonthStats[curYm]?.revenue > 0) return curYm;
+    const curYm = todayIso.slice(0, 7);
+    if ((activeMonthStats[curYm]?.revenue || 0) > 0) return curYm;
 
     const populated = Object.keys(activeMonthStats)
-      .filter((ym) => activeMonthStats[ym].revenue > 0)
+      .filter((ym) => (activeMonthStats[ym]?.revenue || 0) > 0)
       .sort();
     if (populated.length > 0) {
       return populated[populated.length - 1];
     }
     return curYm;
-  }, [activeMonthStats]);
+  }, [activeMonthStats, todayIso]);
+
+  const hasSavedMonthRef = useRef(false);
+  const hasUserSelectedMonthRef = useRef(false);
 
   const [selectedYearMonth, setSelectedYearMonth] = useState<string>(() => {
     try {
       if (typeof sessionStorage !== 'undefined') {
         const saved = sessionStorage.getItem('jd_overview_ym');
-        if (saved && /^\d{4}-\d{2}$/.test(saved)) return saved;
+        if (saved && /^\d{4}-\d{2}$/.test(saved)) {
+          hasSavedMonthRef.current = true;
+          return saved;
+        }
       }
     } catch {}
     return bestInitialMonth;
   });
 
-  // Automatically sync to best month with data if current selection has no bookings
+  // Auto-sync once on initial load if no manual selection was made and the initial month has no revenue yet
   useEffect(() => {
-    if (bestInitialMonth && (!selectedYearMonth || (activeMonthStats[selectedYearMonth]?.revenue === 0 && activeMonthStats[bestInitialMonth]?.revenue > 0))) {
+    if (hasUserSelectedMonthRef.current || hasSavedMonthRef.current) return;
+    if (
+      bestInitialMonth &&
+      (!selectedYearMonth ||
+        ((activeMonthStats[selectedYearMonth]?.revenue || 0) === 0 &&
+          (activeMonthStats[bestInitialMonth]?.revenue || 0) > 0))
+    ) {
       setSelectedYearMonth(bestInitialMonth);
     }
   }, [bestInitialMonth, activeMonthStats, selectedYearMonth]);
 
   useEffect(() => {
+    setSelectedSalesItem(null);
     try {
       if (typeof sessionStorage !== 'undefined' && selectedYearMonth) {
         sessionStorage.setItem('jd_overview_ym', selectedYearMonth);
@@ -168,27 +165,26 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     } catch {}
   }, [selectedYearMonth]);
 
-  const handlePrevMonth = () => {
-    const [y, m] = (selectedYearMonth || '2026-11').split('-').map(Number);
-    const prev = new Date(y, m - 2, 1);
-    const nextYm = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+  const selectMonth = (nextYm: string) => {
+    hasUserSelectedMonthRef.current = true;
     setSelectedYearMonth(nextYm);
   };
 
+  const handlePrevMonth = () => {
+    selectMonth(prevYearMonth(selectedYearMonth || todayIso.slice(0, 7)));
+  };
+
   const handleNextMonth = () => {
-    const [y, m] = (selectedYearMonth || '2026-11').split('-').map(Number);
-    const next = new Date(y, m, 1);
-    const nextYm = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`;
-    setSelectedYearMonth(nextYm);
+    selectMonth(nextYearMonth(selectedYearMonth || todayIso.slice(0, 7)));
   };
 
   const monthOptions = availableMonths.includes(selectedYearMonth)
     ? availableMonths
     : [...availableMonths, selectedYearMonth].sort();
 
-  // Dynamic Sales Analytics for Selected Month
+  // Dynamic Sales Analytics for Selected Month (canonical booking calculation shared with LedgerView)
   const {
-    salesData,
+    days: salesData,
     monthRevenue,
     monthBookingsCount,
     monthBookedNights,
@@ -196,82 +192,24 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     monthName,
     yearStr,
     daysInMonth,
-  } = useMemo(() => {
-    const [yStr, mStr] = (selectedYearMonth || '2026-11').split('-');
-    const y = parseInt(yStr, 10) || 2026;
-    const m = parseInt(mStr, 10) || 11;
-    const daysInM = new Date(y, m, 0).getDate();
-    const mDate = new Date(y, m - 1, 1);
-    const mName = mDate.toLocaleDateString('en-US', { month: 'long' });
-    const mShort = mDate.toLocaleDateString('en-US', { month: 'short' });
+  } = useMemo(
+    () =>
+      buildMonthlySalesSeries({
+        bookings: activeBookings,
+        yearMonth: selectedYearMonth,
+        units: totalUnitsCount,
+        dailyFallback: data?.daily,
+      }),
+    [selectedYearMonth, activeBookings, totalUnitsCount, data?.daily]
+  );
 
-    const days = [];
-    let totRev = 0;
-    let totNights = 0;
-    const monthBookingsSet = new Set<string>();
-
-    for (let day = 1; day <= daysInM; day++) {
-      const dStr = `${yStr}-${mStr}-${String(day).padStart(2, '0')}`;
-      let revOnDay = 0;
-      let bookingsOnDay = 0;
-
-      activeBookings.forEach((b: any) => {
-        const rawCin = String(b.check_in || '').trim();
-        const rawCout = String(b.check_out || rawCin).trim();
-        const cin = rawCin.slice(0, 10);
-        const cout = rawCout.slice(0, 10);
-        if (!cin) return;
-
-        const isSameDay = cin === cout;
-        const occupiesDay = isSameDay ? (cin === dStr) : (cin <= dStr && cout > dStr);
-        if (occupiesDay) {
-          monthBookingsSet.add(b.id || `${cin}-${cout}`);
-          const cinMs = new Date(cin).getTime();
-          const coutMs = new Date(cout).getTime();
-          const nights = Math.max(1, Math.round((coutMs - cinMs) / 86400000));
-          const totalPhp = Number(b.total_php) || 0;
-          const dailyRate = totalPhp / nights;
-          revOnDay += dailyRate;
-          bookingsOnDay += 1;
-          totNights += 1;
-        }
-      });
-
-      // Merge backend daily analytics if available for this specific date
-      const apiDaily = data?.daily?.find((d: any) => d.date === dStr || d.day === dStr);
-      if (apiDaily && Number(apiDaily.revenue_php) > 0) {
-        revOnDay = Math.max(revOnDay, Number(apiDaily.revenue_php));
-        bookingsOnDay = Math.max(bookingsOnDay, Number(apiDaily.bookings));
-      }
-
-      const roundedRev = Math.round(revOnDay);
-      totRev += roundedRev;
-
-      days.push({
-        date: dStr,
-        day,
-        label: `${mShort} ${day}`,
-        revenue: roundedRev,
-        value: bookingsOnDay,
-      });
-    }
-
-    const occupancy = Number(((totNights / (totalUnitsCount * daysInM)) * 100).toFixed(1));
-
-    return {
-      salesData: days,
-      monthRevenue: totRev,
-      monthBookingsCount: monthBookingsSet.size,
-      monthBookedNights: totNights,
-      monthOccupancyPct: occupancy,
-      monthName: mName,
-      yearStr: String(y),
-      daysInMonth: daysInM,
-    };
-  }, [selectedYearMonth, activeBookings, data?.daily, totalUnitsCount]);
-
-  const todayIso = getManilaTodayISO();
-  const occupiedTonight = allBookings.filter((b: any) => b.status === 'checked_in' || (b.check_in <= todayIso && b.check_out > todayIso && b.status !== 'cancelled')).length;
+  const occupiedTonight = activeBookings.filter((b: any) => {
+    if (b.status === 'checked_in') return true;
+    const cin = String(b.check_in || '').slice(0, 10);
+    const cout = String(b.check_out || cin).slice(0, 10);
+    if (!cin) return false;
+    return cin === cout ? cin === todayIso : (cin <= todayIso && cout > todayIso);
+  }).length;
 
   const revenueSparkline = salesData.map((d: any) => d.revenue);
   const occupancySparkline = salesData.map((d: any) => Math.min(100, Math.round((d.value / totalUnitsCount) * 100)));
@@ -326,22 +264,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       </div>
 
       {/* ROW 1: SALES OVERVIEW (LEFT) + 3 STACKED KPI CARDS (RIGHT) */}
-      <div className="admin-grid-split-2" style={{ marginBottom: 20 }}>
+      <div className="admin-grid-split-2 analytics-overview-row" style={{ marginBottom: 18 }}>
         {/* LEFT: SALES OVERVIEW CARD */}
         <div
-          className="panel panel-card"
+          className="panel panel-card sales-overview-card"
           style={{
             background: themeCardBg,
             border: `1px solid ${themeBorder}`,
             borderRadius: 18,
-            padding: '20px 22px',
             boxShadow: themeShadow,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
+          <div className="sales-overview-header">
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <h3 style={{ fontSize: '1.2rem', margin: 0, color: themeText, fontFamily: "'Plus Jakarta Sans', sans-serif", fontWeight: 800 }}>
@@ -360,7 +294,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   </button>
                   <select
                     value={selectedYearMonth}
-                    onChange={(e) => setSelectedYearMonth(e.target.value)}
+                    onChange={(e) => selectMonth(e.target.value)}
                     style={{
                       background: 'none',
                       border: 'none',
@@ -375,7 +309,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     {monthOptions.map((ym) => {
                       const [y, m] = ym.split('-').map(Number);
                       const label = new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-                      const hasData = activeMonthStats[ym]?.revenue > 0;
+                      const hasData = (activeMonthStats[ym]?.revenue || 0) > 0;
                       return (
                         <option key={ym} value={ym} style={{ background: isLightMode ? '#FFFFFF' : '#1E293B', color: themeText }}>
                           {label} {hasData ? `(₱${(activeMonthStats[ym].revenue / 1000).toFixed(1)}k)` : ''}
@@ -421,34 +355,40 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </span>
           </div>
 
-          <AreaLineChart
-            data={salesData}
-            height={210}
-            isLightMode={isLightMode}
-            showYAxis={true}
-            loading={loading}
-            onPointClick={(item: any) => {
-              const rev = item.revenue > 0 ? item.revenue : (item.value * 4500);
-              const dynamicInsight = rev > 60000
-                ? `Peak weekend demand: High villa & sea-view suite reservations on Patar beachfront.`
-                : rev > 30000
-                  ? `Steady inbound guest volume: Cottage rentals and beachfront dining orders.`
-                  : rev > 0
-                    ? `Active guest stays: Standard room bookings and coastal accommodations.`
-                    : `Zero active guest check-ins recorded on this calendar date.`;
+          <div className="sales-overview-chart-wrap">
+            <AreaLineChart
+              key={selectedYearMonth}
+              data={salesData}
+              height={285}
+              isLightMode={isLightMode}
+              showYAxis={true}
+              loading={loading}
+              onPointClick={(item: any) => {
+                const rev = Number(item.revenue) || 0;
+                const activeStays = Number(item.value) || 0;
+                const dynamicInsight = activeStays === 0
+                  ? 'Zero active guest stays recorded on this calendar date.'
+                  : rev === 0
+                    ? `${activeStays} active complimentary or zero-rated stay(s) recorded on this date.`
+                    : rev > 60000
+                      ? 'Peak demand: High villa and sea-view suite revenue on this date.'
+                      : rev > 30000
+                        ? 'Strong inbound volume across room and cottage bookings.'
+                        : 'Active guest stays recorded on this calendar date.';
 
-              setSelectedSalesItem({
-                ...item,
-                insight: dynamicInsight,
-                revenuePhp: rev,
-                nights: Math.max(1, Math.round(item.value * 1.5)),
-              });
-              toast(`📈 Sales Insight ${item.label}: ₱${rev.toLocaleString()}`);
-            }}
-          />
+                setSelectedSalesItem({
+                  ...item,
+                  insight: dynamicInsight,
+                  revenuePhp: rev,
+                  nights: activeStays,
+                });
+                toast(`📈 Sales Insight ${item.label}: ₱${rev.toLocaleString()}`);
+              }}
+            />
+          </div>
 
           {selectedSalesItem && (
-            <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: isLightMode ? '#F1F5F9' : 'rgba(15,23,42,0.85)', border: '1px solid rgba(56,189,248,0.35)' }}>
+            <div style={{ marginTop: 4, padding: 12, borderRadius: 12, background: isLightMode ? '#F1F5F9' : 'rgba(15,23,42,0.85)', border: '1px solid rgba(56,189,248,0.35)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                 <b style={{ fontSize: '.84rem', color: '#38BDF8' }}>
                   <i className="fas fa-chart-line" style={{ marginRight: 6 }} />Revenue Insight ({selectedSalesItem.label})
@@ -457,7 +397,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
               <div style={{ display: 'flex', gap: 14, fontSize: '.78rem', marginBottom: 6 }}>
                 <span>Revenue: <b style={{ color: '#10B981' }}>₱{selectedSalesItem.revenuePhp.toLocaleString()}</b></span>
-                <span>Est. Room Nights: <b style={{ color: '#38BDF8' }}>{selectedSalesItem.nights} nights</b></span>
+                <span>Active Unit-Nights: <b style={{ color: '#38BDF8' }}>{selectedSalesItem.nights} {selectedSalesItem.nights === 1 ? 'night' : 'nights'}</b></span>
               </div>
               <p style={{ margin: 0, fontSize: '.76rem', color: themeText, lineHeight: 1.4 }}>
                 <i className="fas fa-lightbulb" style={{ color: '#F59E0B', marginRight: 4 }} /><b>Driver:</b> {selectedSalesItem.insight}
@@ -467,20 +407,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
 
         {/* RIGHT: 3 STACKED KPI CARDS */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="analytics-kpi-stack">
           {/* KPI Card 1: Revenue · Month */}
           <div
-            className="panel-card kpi-card"
+            className="panel-card kpi-card analytics-kpi-card"
             style={{
               background: themeCardBg,
               border: `1px solid ${themeBorder}`,
               borderRadius: 16,
-              padding: '16px 18px',
               boxShadow: themeShadow,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              cursor: 'pointer',
             }}
             onClick={() => setActiveTab('ledger')}
           >
@@ -525,22 +460,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               Room revenue on the books · Real-time
             </div>
 
-            <Sparkline values={revenueSparkline.length > 0 ? revenueSparkline : [0]} width={280} height={36} />
+            <Sparkline values={revenueSparkline.length > 0 ? revenueSparkline : [0]} width={280} height={32} />
           </div>
 
           {/* KPI Card 2: Occupancy · Month */}
           <div
-            className="panel-card kpi-card"
+            className="panel-card kpi-card analytics-kpi-card"
             style={{
               background: themeCardBg,
               border: `1px solid ${themeBorder}`,
               borderRadius: 16,
-              padding: '16px 18px',
               boxShadow: themeShadow,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              cursor: 'pointer',
             }}
             onClick={() => setActiveTab('inventory')}
           >
@@ -585,22 +515,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               {monthBookedNights} of {totalUnitsCount * daysInMonth} unit-nights · Real-time
             </div>
 
-            <Sparkline values={occupancySparkline.length > 0 ? occupancySparkline : [0]} width={280} height={36} />
+            <Sparkline values={occupancySparkline.length > 0 ? occupancySparkline : [0]} width={280} height={32} />
           </div>
 
           {/* KPI Card 3: Bookings · Month */}
           <div
-            className="panel-card kpi-card"
+            className="panel-card kpi-card analytics-kpi-card"
             style={{
               background: themeCardBg,
               border: `1px solid ${themeBorder}`,
               borderRadius: 16,
-              padding: '16px 18px',
               boxShadow: themeShadow,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              cursor: 'pointer',
             }}
             onClick={() => setActiveTab('ledger')}
           >
@@ -645,7 +570,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               {occupiedTonight} of {totalUnitsCount} units occupied tonight · Real-time
             </div>
 
-            <Sparkline values={bookingsSparkline.length > 0 ? bookingsSparkline : [0]} width={280} height={36} />
+            <Sparkline values={bookingsSparkline.length > 0 ? bookingsSparkline : [0]} width={280} height={32} />
           </div>
         </div>
       </div>

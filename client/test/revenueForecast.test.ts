@@ -10,6 +10,10 @@ import {
   dayIndex,
   isoFromIndex,
   nextYearMonth,
+  prevYearMonth,
+  listAvailableMonths,
+  buildMonthlySalesSeries,
+  isActiveBooking,
   type ForecastBooking,
 } from '../src/lib/revenueForecast.ts';
 
@@ -342,3 +346,47 @@ function legacyNextMonthForecast(bookings: ForecastBooking[], units: number, yea
   const pickup = Math.min(remaining, Math.max(0, Math.round(Math.max(1, remaining) * pHat)));
   return Math.round(next.revenue + pickup * x.baselineADR);
 }
+
+describe('overview monthly sales series', () => {
+  test('listAvailableMonths includes intermediate months for multi-month stays', () => {
+    const b = [stay('2026-10-28', '2026-12-03', 36000)];
+    assert.deepEqual(listAvailableMonths(b, '2026-12-10'), ['2026-10', '2026-11', '2026-12']);
+    assert.equal(prevYearMonth('2026-01'), '2025-12');
+  });
+
+  test('buildMonthlySalesSeries excludes cancelled/rejected/expired and invalid dates without NaN', () => {
+    const b: ForecastBooking[] = [
+      { id: '1', check_in: '2026-12-01T14:00:00+08:00', check_out: '2026-12-03T12:00:00+08:00', total_php: 6000, status: 'confirmed' },
+      { id: '2', check_in: '2026-12-02', check_out: '2026-12-04', total_php: 9999, status: 'cancelled' },
+      { id: '3', check_in: '2026-12-02', check_out: '2026-12-04', total_php: 9999, status: 'rejected' },
+      { id: '4', check_in: '2026-12-02', check_out: '2026-12-04', total_php: 9999, status: 'expired' },
+      { id: '5', check_in: 'bad-date', check_out: '2026-12-04', total_php: 5000, status: 'confirmed' },
+    ];
+    assert.equal(isActiveBooking(b[2]), false);
+    assert.equal(isActiveBooking(b[4]), false);
+    const series = buildMonthlySalesSeries({
+      bookings: b,
+      yearMonth: '2026-12',
+      units: 2,
+      dailyFallback: [{ date: '2026-12-02', revenue_php: 99999 }],
+    });
+    assert.equal(series.monthRevenue, 6000);
+    assert.equal(series.monthBookingsCount, 1);
+    assert.equal(series.monthBookedNights, 2);
+    assert.equal(series.days[0].revenue, 3000);
+    assert.equal(series.days[1].revenue, 3000);
+    assert.equal(series.days[2].revenue, 0);
+  });
+
+  test('buildMonthlySalesSeries falls back to dailyFallback only when bookings list is empty', () => {
+    const series = buildMonthlySalesSeries({
+      bookings: [],
+      yearMonth: '2026-12',
+      units: 4,
+      dailyFallback: [{ date: '2026-12-10', revenue_php: 12500, nights_sold: 3 }],
+    });
+    assert.equal(series.monthRevenue, 12500);
+    assert.equal(series.days[9].revenue, 12500);
+    assert.equal(series.days[9].value, 3);
+  });
+});

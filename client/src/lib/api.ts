@@ -1176,7 +1176,7 @@ export const api = {
         .from('reservations')
         .select('*, profiles(full_name, phone, email), rooms(name, slug, category, amenities, rate_php)')
         .order('check_in', { ascending: false })
-        .limit(200);
+        .limit(1000);
       if (!error && Array.isArray(data)) {
         return data.map((r: any) => ({
           ...r,
@@ -1332,18 +1332,25 @@ export const api = {
       const sb = await ensureSupabaseSession();
       const [roomsRes, bookingsRes] = await Promise.all([
         sb.from('rooms').select('*').eq('is_active', true),
-        sb.from('reservations').select('*, profiles(full_name, phone, email), rooms(name, slug, category, amenities, rate_php)').order('created_at', { ascending: false }).limit(100),
+        sb.from('reservations').select('*, profiles(full_name, phone, email), rooms(name, slug, category, amenities, rate_php)').order('check_in', { ascending: false }).limit(1000),
       ]);
       const rooms = Array.isArray(roomsRes.data) ? roomsRes.data.map(normalizeRoom) : [];
       const bookings = Array.isArray(bookingsRes.data) ? bookingsRes.data : [];
       const today = getManilaTodayISO();
-      const activeBookings = bookings.filter((b: any) => b.status !== 'cancelled');
+      const activeBookings = bookings.filter((b: any) => !['cancelled', 'rejected', 'expired'].includes(String(b.status || '').toLowerCase()));
       const totalRev = activeBookings.reduce((s: number, b: any) => s + (Number(b.total_php) || 0), 0);
+      const totalUnits = rooms.reduce((s: number, r: any) => s + (Number(r.units) || 1), 0);
+      const occupiedToday = activeBookings.filter((b: any) => {
+        if (b.status === 'checked_in') return true;
+        const cin = String(b.check_in || '').slice(0, 10);
+        const cout = String(b.check_out || cin).slice(0, 10);
+        return b.status === 'confirmed' && (cin === cout ? cin === today : cin <= today && cout > today);
+      }).length;
       return {
         overview: {
-          arrivals_today: activeBookings.filter((b: any) => b.check_in === today).length,
-          departures_today: activeBookings.filter((b: any) => b.check_out === today).length,
-          occupancy_pct: rooms.length > 0 ? Math.min(100, Math.round((activeBookings.length / Math.max(1, rooms.length * 4)) * 100)) : 0,
+          arrivals_today: activeBookings.filter((b: any) => String(b.check_in || '').slice(0, 10) === today).length,
+          departures_today: activeBookings.filter((b: any) => String(b.check_out || '').slice(0, 10) === today).length,
+          occupancy_pct: totalUnits > 0 ? Math.min(100, Math.round((occupiedToday / totalUnits) * 100)) : 0,
           revenue_week_php: totalRev,
           total_revenue_php: totalRev,
           adr_php: activeBookings.length > 0 ? Math.round(totalRev / activeBookings.length) : 3500,

@@ -2,9 +2,49 @@ import { Router } from 'express';
 import { asyncH } from '../middleware/errors.js';
 import { authenticate, requireStaffOrAdmin, requireAdmin, requireAdminSecurityBlock, requireFrontDeskOrAdmin, bearerFromQuery } from '../middleware/auth.js';
 import { admin, getSystemAdminClient } from '../lib/supabase.js';
+import { getManilaTodayISO, addDaysISO } from '../lib/offeringSpecs.js';
 import { redis } from '../lib/redis.js';
 
 const r = Router();
+const INACTIVE_BOOKING_STATUSES = new Set(['cancelled', 'rejected', 'expired']);
+
+function isActiveBooking(b) {
+  const status = String(b?.status || '').trim().toLowerCase();
+  return !INACTIVE_BOOKING_STATUSES.has(status);
+}
+
+function computeBookingNights(b) {
+  const cinStr = String(b?.check_in || '').slice(0, 10);
+  const coutStr = String(b?.check_out || cinStr).slice(0, 10);
+  const cinMs = Date.parse(`${cinStr}T00:00:00Z`);
+  const coutMs = Date.parse(`${coutStr}T00:00:00Z`);
+  if (!Number.isFinite(cinMs) || !Number.isFinite(coutMs)) return 1;
+  return Math.max(1, Math.round((coutMs - cinMs) / 86400000));
+}
+
+function bookingOccupiesDay(b, dayStr) {
+  const cin = String(b?.check_in || '').slice(0, 10);
+  const cout = String(b?.check_out || cin).slice(0, 10);
+  if (!cin) return false;
+  return cin === cout ? cin === dayStr : (cin <= dayStr && cout > dayStr);
+}
+
+async function fetchAllReservations(client, selectCols, orderCol = 'check_in') {
+  const pageSize = 1000;
+  const maxRows = 5000;
+  const rows = [];
+  for (let from = 0; from < maxRows; from += pageSize) {
+    const { data, error } = await client
+      .from('reservations')
+      .select(selectCols)
+      .order(orderCol, { ascending: false })
+      .range(from, from + pageSize - 1);
+    if (error || !Array.isArray(data) || data.length === 0) break;
+    rows.push(...data);
+    if (data.length < pageSize) break;
+  }
+  return rows;
+}
 
 // requireAdmin checks the role. requireAdminSecurityBlock checks the verified administrator record.
 r.get('/analytics/overview', authenticate, requireAdmin, requireAdminSecurityBlock, asyncH(async (req, res) => {
@@ -18,19 +58,19 @@ r.get('/analytics/overview', authenticate, requireAdmin, requireAdminSecurityBlo
 
   try {
     const client = await getSystemAdminClient();
-    const [roomsRes, resRes, ordersRes, chatMsgsRes, reviewsRes] = await Promise.all([
+    const [roomsRes, rawBookings, ordersRes, chatMsgsRes, reviewsRes, notifRes] = await Promise.all([
       client.from('rooms').select('id, name, units, rate_php, rating_avg').eq('is_active', true).order('rate_php', { ascending: true }),
-      client.from('reservations').select('id, room_id, total_php, status, check_in, check_out, notes, created_at, guest_name, phone, rooms(name), profiles(full_name, phone)').order('check_in', { ascending: false }).limit(200),
-      client.from('resort_orders').select('item_name, category, price_php, status, created_at').limit(250),
+      fetchAllReservations(client, 'id, room_id, total_php, status, check_in, check_out, notes, created_at, guest_name, phone, rooms(name), profiles(full_name, phone)'),
+      client.from('resort_orders').select('item_name, category, price_php, status, created_at').limit(1000),
       client.from('chat_messages').select('id, profile_id, role, sender, content, metadata, created_at').order('created_at', { ascending: true }),
       client.from('reviews').select('rating, created_at'),
+      client.from('notifications').select('id', { count: 'exact', head: true }).in('status', ['sent', 'delivered']),
     ]);
 
     const activeRooms = roomsRes.data || [];
-    const rawBookings = resRes.data || [];
     const bookings = rawBookings.map((b) => ({
       ...b,
-      nights: Math.max(1, Math.round((new Date(b.check_out) - new Date(b.check_in)) / (1000 * 60 * 60 * 24))),
+      nights: computeBookingNights(b),
     }));
     const orders = ordersRes.data || [];
     const reviews = reviewsRes.data || [];
@@ -38,25 +78,27 @@ r.get('/analytics/overview', authenticate, requireAdmin, requireAdminSecurityBlo
     const totalChats = chatMessages.length || 0;
 
     // Filter valid non-cancelled bookings
-    const activeBookings = bookings.filter((b) => b.status !== 'cancelled');
+    const activeBookings = bookings.filter(isActiveBooking);
 
     // Financial KPI Analytics (Direct Live Aggregation)
-    const roomRev = activeBookings.reduce((a, b) => a + (b.total_php || 0), 0);
+    const roomRev = activeBookings.reduce((a, b) => a + (Number(b.total_php) || 0), 0);
     const diningOrders = orders.filter((o) => o.category === 'Dining' && o.status !== 'cancelled');
-    const diningRev = diningOrders.reduce((a, o) => a + (o.price_php || 0), 0);
-    const tourRev = orders.filter((o) => o.category === 'Tour' && o.status !== 'cancelled').reduce((a, o) => a + (o.price_php || 0), 0);
+    const diningRev = diningOrders.reduce((a, o) => a + (Number(o.price_php) || 0), 0);
+    const tourRev = orders.filter((o) => o.category === 'Tour' && o.status !== 'cancelled').reduce((a, o) => a + (Number(o.price_php) || 0), 0);
     const totalRev = roomRev + diningRev + tourRev;
 
     const totalNights = activeBookings.reduce((a, b) => a + (b.nights || 1), 0);
     const adr = totalNights > 0 ? Math.round(roomRev / totalNights) : 0;
 
-    // Dynamic Occupancy & Stays
-    const today = new Date().toISOString().slice(0, 10);
-    const arrivalsToday = activeBookings.filter((b) => b.check_in === today).length;
-    const departuresToday = activeBookings.filter((b) => b.check_out === today).length;
-    const activeStays = activeBookings.filter((b) => ['confirmed', 'checked_in'].includes(b.status)).length;
-    const totalUnitsCapacity = activeRooms.reduce((sum, r) => sum + (r.units || 1), 0) || 12;
-    const occupancyPct = totalUnitsCapacity > 0 ? Math.min(100, Math.round((activeStays / totalUnitsCapacity) * 100)) : 0;
+    // Dynamic Occupancy & Stays (Asia/Manila calendar date)
+    const today = getManilaTodayISO();
+    const arrivalsToday = activeBookings.filter((b) => String(b.check_in || '').slice(0, 10) === today).length;
+    const departuresToday = activeBookings.filter((b) => String(b.check_out || '').slice(0, 10) === today).length;
+    const activeStaysToday = activeBookings.filter((b) =>
+      b.status === 'checked_in' || (b.status === 'confirmed' && bookingOccupiesDay(b, today))
+    ).length;
+    const totalUnitsCapacity = activeRooms.reduce((sum, r) => sum + (Number(r.units) || 1), 0) || 12;
+    const occupancyPct = totalUnitsCapacity > 0 ? Math.min(100, Math.round((activeStaysToday / totalUnitsCapacity) * 100)) : 0;
 
     const revpar = Math.round(adr * (occupancyPct / 100));
     const alos = activeBookings.length > 0 ? Number((totalNights / activeBookings.length).toFixed(1)) : 0;
@@ -64,7 +106,7 @@ r.get('/analytics/overview', authenticate, requireAdmin, requireAdminSecurityBlo
     // Dynamic Top Performing Rooms (Strictly ACTIVE rooms, excluding deactivated rooms)
     const top = activeRooms.map((room) => {
       const roomBookings = activeBookings.filter((b) => b.room_id === room.id);
-      const rev = roomBookings.reduce((sum, b) => sum + (b.total_php || 0), 0);
+      const rev = roomBookings.reduce((sum, b) => sum + (Number(b.total_php) || 0), 0);
       return {
         id: room.id,
         name: room.name,
@@ -73,24 +115,19 @@ r.get('/analytics/overview', authenticate, requireAdmin, requireAdminSecurityBlo
       };
     }).sort((a, b) => b.revenue_php - a.revenue_php);
 
-    // Dynamic 7-Day Daily Revenue & Booking Timeline (Derived from live records)
+    // Dynamic 7-Day Daily Revenue & Booking Timeline (Derived from live records in Asia/Manila)
     const daily = [];
-    const now = new Date();
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(d.getDate() - i);
-      const dayStr = d.toISOString().slice(0, 10);
-      const dayBookings = activeBookings.filter(
-        (b) => b.check_in === dayStr || (b.check_in <= dayStr && b.check_out > dayStr)
-      );
-      const dayRev = dayBookings.reduce(
-        (a, b) => a + Math.round((b.total_php || 0) / Math.max(1, b.nights || 1)),
+      const dayStr = addDaysISO(today, -i);
+      const dayBookings = activeBookings.filter((b) => bookingOccupiesDay(b, dayStr));
+      const dayRev = Math.round(dayBookings.reduce(
+        (a, b) => a + (Number(b.total_php) || 0) / Math.max(1, b.nights || 1),
         0
-      );
+      ));
       const dayNights = dayBookings.length;
       const dayDining = diningOrders
-        .filter((_, idx) => idx % 7 === (6 - i))
-        .reduce((a, o) => a + (o.price_php || 0), 0);
+        .filter((o) => String(o.created_at || '').slice(0, 10) === dayStr)
+        .reduce((a, o) => a + (Number(o.price_php) || 0), 0);
       daily.push({
         day: dayStr,
         date: dayStr,
@@ -231,7 +268,7 @@ r.get('/analytics/overview', authenticate, requireAdmin, requireAdminSecurityBlo
         alos_nights: alos,
         goppar_php: Math.round(revpar * 0.72),
         avg_rating: avgRating,
-        sms_delivered: 0,
+        sms_delivered: notifRes?.count || 0,
         stays_total: activeBookings.length,
         automation_rate_pct: automationRate,
         chatbot_bookings: chatbotBookingsCount,
@@ -488,31 +525,35 @@ r.post('/analytics/optimize', authenticate, requireAdmin, requireAdminSecurityBl
 // Export Analytics Report CSV (Derived from live Supabase tables)
 r.get('/analytics/export', authenticate, requireAdmin, requireAdminSecurityBlock, asyncH(async (_req, res) => {
   const client = await getSystemAdminClient();
-  const [roomsRes, resRes, ordersRes] = await Promise.all([
+  const [roomsRes, rawBookings, ordersRes, notifRes] = await Promise.all([
     client.from('rooms').select('id, name, units, rate_php').eq('is_active', true),
-    client.from('reservations').select('total_php, check_in, check_out, status').neq('status', 'cancelled'),
-    client.from('resort_orders').select('price_php, category'),
+    fetchAllReservations(client, 'total_php, check_in, check_out, status'),
+    client.from('resort_orders').select('price_php, category, status').limit(1000),
+    client.from('notifications').select('id', { count: 'exact', head: true }).in('status', ['sent', 'delivered']),
   ]);
 
   const activeRooms = roomsRes.data || [];
-  const rawBookings = resRes.data || [];
-  const bookings = rawBookings.map((b) => ({
+  const bookings = rawBookings.filter(isActiveBooking).map((b) => ({
     ...b,
-    nights: Math.max(1, Math.round((new Date(b.check_out) - new Date(b.check_in)) / (1000 * 60 * 60 * 24))),
+    nights: computeBookingNights(b),
   }));
-  const orders = ordersRes.data || [];
+  const orders = (ordersRes.data || []).filter((o) => o.status !== 'cancelled');
 
-  const roomRev = bookings.reduce((a, b) => a + (b.total_php || 0), 0);
-  const diningRev = orders.filter((o) => o.category === 'Dining').reduce((a, o) => a + (o.price_php || 0), 0);
-  const tourRev = orders.filter((o) => o.category === 'Tour').reduce((a, o) => a + (o.price_php || 0), 0);
+  const roomRev = bookings.reduce((a, b) => a + (Number(b.total_php) || 0), 0);
+  const diningRev = orders.filter((o) => o.category === 'Dining').reduce((a, o) => a + (Number(o.price_php) || 0), 0);
+  const tourRev = orders.filter((o) => o.category === 'Tour').reduce((a, o) => a + (Number(o.price_php) || 0), 0);
   const totalRev = roomRev + diningRev + tourRev;
   const totalNights = bookings.reduce((a, b) => a + (b.nights || 1), 0);
   const adr = totalNights > 0 ? Math.round(roomRev / totalNights) : 0;
-  const activeStays = bookings.filter((b) => ['confirmed', 'checked_in'].includes(b.status)).length;
-  const totalUnitsCapacity = activeRooms.reduce((sum, r) => sum + (r.units || 1), 0) || 12;
-  const occupancyPct = totalUnitsCapacity > 0 ? Math.min(100, Math.round((activeStays / totalUnitsCapacity) * 100)) : 0;
+  const today = getManilaTodayISO();
+  const activeStaysToday = bookings.filter((b) =>
+    b.status === 'checked_in' || (b.status === 'confirmed' && bookingOccupiesDay(b, today))
+  ).length;
+  const totalUnitsCapacity = activeRooms.reduce((sum, r) => sum + (Number(r.units) || 1), 0) || 12;
+  const occupancyPct = totalUnitsCapacity > 0 ? Math.min(100, Math.round((activeStaysToday / totalUnitsCapacity) * 100)) : 0;
   const revpar = Math.round(adr * (occupancyPct / 100));
   const alos = bookings.length > 0 ? (totalNights / bookings.length).toFixed(1) : '0.0';
+  const smsDelivered = notifRes?.count || 0;
 
   const csvContent = [
     'Metric,Value,Unit',
@@ -524,7 +565,7 @@ r.get('/analytics/export', authenticate, requireAdmin, requireAdminSecurityBlock
     `Revenue Per Available Room (RevPAR),${revpar},PHP`,
     `Average Length of Stay (ALOS),${alos},Nights`,
     `Occupancy Rate,${occupancyPct},%`,
-    `SMS Pings Delivered,0,Pings`,
+    `SMS Pings Delivered,${smsDelivered},Pings`,
     `Total Stays Recorded,${bookings.length},Stays`,
   ].join('\n');
 
@@ -571,24 +612,22 @@ r.get('/analytics/stream', bearerFromQuery, authenticate, requireAdmin, requireA
 r.get('/analytics/front-desk', authenticate, requireFrontDeskOrAdmin, asyncH(async (_req, res) => {
   try {
     const client = await getSystemAdminClient();
-    const [roomsRes, resRes, notifRes] = await Promise.all([
+    const [roomsRes, bookings, notifRes] = await Promise.all([
       client.from('rooms').select('id, units').eq('is_active', true),
-      client.from('reservations')
-        .select('id, room_id, status, check_in, check_out, guests, notes, created_at, guest_name, phone, rooms(name), profiles(full_name, phone)')
-        .order('check_in', { ascending: false })
-        .limit(200),
-      client.from('notifications').select('id', { count: 'exact', head: true }).eq('status', 'sent'),
+      fetchAllReservations(client, 'id, room_id, status, check_in, check_out, guests, notes, created_at, guest_name, phone, rooms(name), profiles(full_name, phone)'),
+      client.from('notifications').select('id', { count: 'exact', head: true }).in('status', ['sent', 'delivered']),
     ]);
 
     const activeRooms = roomsRes.data || [];
-    const bookings = resRes.data || [];
-    const activeBookings = bookings.filter((b) => b.status !== 'cancelled');
-    const today = new Date().toISOString().slice(0, 10);
-    const arrivalsToday = activeBookings.filter((b) => b.check_in === today).length;
-    const departuresToday = activeBookings.filter((b) => b.check_out === today).length;
-    const activeStays = activeBookings.filter((b) => ['confirmed', 'checked_in'].includes(b.status)).length;
-    const totalUnitsCapacity = activeRooms.reduce((sum, room) => sum + (room.units || 1), 0) || 12;
-    const occupancyPct = totalUnitsCapacity > 0 ? Math.min(100, Math.round((activeStays / totalUnitsCapacity) * 100)) : 0;
+    const activeBookings = bookings.filter(isActiveBooking);
+    const today = getManilaTodayISO();
+    const arrivalsToday = activeBookings.filter((b) => String(b.check_in || '').slice(0, 10) === today).length;
+    const departuresToday = activeBookings.filter((b) => String(b.check_out || '').slice(0, 10) === today).length;
+    const activeStaysToday = activeBookings.filter((b) =>
+      b.status === 'checked_in' || (b.status === 'confirmed' && bookingOccupiesDay(b, today))
+    ).length;
+    const totalUnitsCapacity = activeRooms.reduce((sum, room) => sum + (Number(room.units) || 1), 0) || 12;
+    const occupancyPct = totalUnitsCapacity > 0 ? Math.min(100, Math.round((activeStaysToday / totalUnitsCapacity) * 100)) : 0;
 
     return res.json({
       overview: {

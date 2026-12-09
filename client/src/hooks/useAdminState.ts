@@ -6,8 +6,19 @@ import { supabase } from '../lib/supabaseClient';
 import { uploadImageToCloudinary } from '../lib/cloudinary';
 import { toast } from '../components/Toasts';
 import { getDefaultSpecs, getManilaTodayISO, addDaysISO, OfferingType } from '../lib/offeringSpecs';
+import { buildMonthlySalesSeries, listAvailableMonths, monthOnTheBooks, dayIndex } from '../lib/revenueForecast';
 import { walkInStatus } from '../lib/walkInAdjust.ts';
 import { EMPLOYEE_ROLE_PRESETS, normalizeDepartment, normalizeRole } from '../lib/rbac';
+
+function safeBookingNights(b: any): number {
+  if (Number.isFinite(Number(b?.nights)) && Number(b.nights) >= 1) {
+    return Math.round(Number(b.nights));
+  }
+  const cin = String(b?.check_in || '').slice(0, 10);
+  const cout = String(b?.check_out || cin).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cin) || !/^\d{4}-\d{2}-\d{2}$/.test(cout)) return 1;
+  return Math.max(1, dayIndex(cout) - dayIndex(cin));
+}
 
 export const emptyAnalytics = {
   overview: {
@@ -317,9 +328,7 @@ export function useAdminState() {
         setReservationsList(
           res.map((b: any) => ({
             ...b,
-            nights:
-              b.nights ||
-              Math.max(1, Math.round((new Date(b.check_out).getTime() - new Date(b.check_in).getTime()) / 86400000)),
+            nights: safeBookingNights(b),
           }))
         );
       }
@@ -820,9 +829,7 @@ export function useAdminState() {
     }
     return Array.from(map.values()).map((b: any) => ({
       ...b,
-      nights:
-        b.nights ||
-        Math.max(1, Math.round((new Date(b.check_out).getTime() - new Date(b.check_in).getTime()) / 86400000)),
+      nights: safeBookingNights(b),
     }));
   }, [reservationsList, data?.bookings]);
 
@@ -900,9 +907,7 @@ export function useAdminState() {
         setReservationsList(
           freshReservations.map((b: any) => ({
             ...b,
-            nights:
-              b.nights ||
-              Math.max(1, Math.round((new Date(b.check_out).getTime() - new Date(b.check_in).getTime()) / 86400000)),
+            nights: safeBookingNights(b),
           }))
         );
       }
@@ -2036,7 +2041,9 @@ export function useAdminState() {
                 if (!live) return;
                 try {
                   const ov = JSON.parse(e.data);
-                  setData((prev: any) => (prev ? { ...prev, overview: ov } : prev));
+                  if (ov && typeof ov === 'object') {
+                    setData((prev: any) => (prev ? { ...prev, overview: { ...(prev.overview || {}), ...ov } } : prev));
+                  }
                 } catch {}
               };
               es.onerror = () => {
@@ -2107,77 +2114,24 @@ export function useAdminState() {
     roomsList.length,
   ]);
 
-  // Dynamic Monthly Sales Data (defaults to active month with live bookings or current month)
+  // Dynamic Monthly Sales Data (defaults to active Manila month with live bookings or current month)
   const octoberSalesData = useMemo(() => {
-    const now = new Date();
-    const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    
-    // Check if current month has active bookings
-    const hasCur = (allBookings || []).some((b: any) => {
-      if (b.status === 'cancelled') return false;
-      const cin = String(b.check_in || '').slice(0, 7);
-      const cout = String(b.check_out || '').slice(0, 7);
-      return cin === curYm || cout === curYm;
-    });
-
+    const todayIso = getManilaTodayISO();
+    const curYm = todayIso.slice(0, 7);
+    const months = listAvailableMonths(allBookings || [], todayIso);
+    const curRevenue = monthOnTheBooks(allBookings || [], curYm, 1).revenue;
     let activeYm = curYm;
-    if (!hasCur) {
-      // Find latest month with bookings
-      const bookingMonths: string[] = [];
-      (allBookings || []).forEach((b: any) => {
-        if (b.status === 'cancelled') return;
-        const cin = String(b.check_in || '').slice(0, 7);
-        if (/^\d{4}-\d{2}$/.test(cin) && !bookingMonths.includes(cin)) bookingMonths.push(cin);
-      });
-      if (bookingMonths.length > 0) {
-        bookingMonths.sort();
-        activeYm = bookingMonths[bookingMonths.length - 1];
-      }
+    if (curRevenue === 0) {
+      const populated = months.filter((ym) => monthOnTheBooks(allBookings || [], ym, 1).revenue > 0);
+      if (populated.length > 0) activeYm = populated[populated.length - 1];
     }
-
-    const [yStr, mStr] = activeYm.split('-');
-    const y = parseInt(yStr, 10);
-    const m = parseInt(mStr, 10);
-    const daysInMonth = new Date(y, m, 0).getDate();
-    const mShort = new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short' });
-
-    const days = [];
-    for (let day = 1; day <= daysInMonth; day++) {
-      const dStr = `${yStr}-${mStr}-${String(day).padStart(2, '0')}`;
-      let revOnDay = 0;
-      let bookingsOnDay = 0;
-      allBookings.forEach((b: any) => {
-        if (b.status === 'cancelled') return;
-        const cin = String(b.check_in || '').slice(0, 10);
-        const cout = String(b.check_out || cin).slice(0, 10);
-        if (!cin) return;
-
-        const isSameDay = cin === cout;
-        const occupiesDay = isSameDay ? (cin === dStr) : (cin <= dStr && cout > dStr);
-        if (occupiesDay) {
-          const cinMs = new Date(cin).getTime();
-          const coutMs = new Date(cout).getTime();
-          const nights = Math.max(1, Math.round((coutMs - cinMs) / 86400000));
-          const dailyRate = (Number(b.total_php) || 0) / nights;
-          revOnDay += dailyRate;
-          bookingsOnDay += 1;
-        }
-      });
-      const apiDaily = data?.daily?.find((d: any) => d.date === dStr || d.day === dStr);
-      if (apiDaily && apiDaily.revenue_php > 0) {
-        revOnDay = Math.max(revOnDay, Number(apiDaily.revenue_php));
-        bookingsOnDay = Math.max(bookingsOnDay, Number(apiDaily.bookings));
-      }
-      days.push({
-        date: dStr,
-        day,
-        label: `${mShort} ${day}`,
-        revenue: Math.round(revOnDay),
-        value: bookingsOnDay,
-      });
-    }
-    return days;
-  }, [allBookings, data?.daily]);
+    return buildMonthlySalesSeries({
+      bookings: allBookings || [],
+      yearMonth: activeYm,
+      units: Math.max(1, activeRoomsList.reduce((s: number, r: any) => s + (Number(r.units) || 1), 0)),
+      dailyFallback: data?.daily,
+    }).days;
+  }, [allBookings, activeRoomsList, data?.daily]);
 
   return {
     session,
