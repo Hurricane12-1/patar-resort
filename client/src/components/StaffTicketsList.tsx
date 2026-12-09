@@ -4,6 +4,7 @@ import { toast } from './Toasts';
 import { chevronSelectStyle } from '../lib/selectChevron';
 import { TicketViewDialog } from './admin/modals/TicketViewDialog';
 import { GuestFolioReceiptModal } from './admin/modals/GuestFolioReceiptModal';
+import { countOpenTickets } from '../lib/ticketCounts';
 
 interface StaffTicketsListProps {
   isLightMode: boolean;
@@ -11,6 +12,7 @@ interface StaffTicketsListProps {
   themeText: string;
   themeMuted: string;
   themeBorder: string;
+  onOpenTicketsCountChange?: (count: number) => void;
 }
 
 type TicketAction = 'take' | 'progress' | 'resolve' | 'close';
@@ -91,7 +93,14 @@ function timeOf(iso?: string | null): number {
   return Number.isFinite(t) ? t : 0;
 }
 
-export default function StaffTicketsList({ isLightMode, themeBg, themeText, themeMuted, themeBorder }: StaffTicketsListProps) {
+export default function StaffTicketsList({
+  isLightMode,
+  themeBg,
+  themeText,
+  themeMuted,
+  themeBorder,
+  onOpenTicketsCountChange,
+}: StaffTicketsListProps) {
   const [tickets, setTickets] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -130,6 +139,12 @@ export default function StaffTicketsList({ isLightMode, themeBg, themeText, them
       }, {}),
     [tickets]
   );
+
+  useEffect(() => {
+    if (!loading && !loadError && onOpenTicketsCountChange) {
+      onOpenTicketsCountChange(countOpenTickets(tickets));
+    }
+  }, [tickets, loading, loadError, onOpenTicketsCountChange]);
 
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase();

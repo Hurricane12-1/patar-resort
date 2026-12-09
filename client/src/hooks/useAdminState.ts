@@ -9,6 +9,7 @@ import { getDefaultSpecs, getManilaTodayISO, addDaysISO, OfferingType } from '..
 import { buildMonthlySalesSeries, listAvailableMonths, monthOnTheBooks, dayIndex } from '../lib/revenueForecast';
 import { walkInStatus } from '../lib/walkInAdjust.ts';
 import { EMPLOYEE_ROLE_PRESETS, normalizeDepartment, normalizeRole } from '../lib/rbac';
+import { countOpenTickets } from '../lib/ticketCounts';
 
 function safeBookingNights(b: any): number {
   if (Number.isFinite(Number(b?.nights)) && Number(b.nights) >= 1) {
@@ -892,7 +893,7 @@ export function useAdminState() {
   const autoReloadLive = useCallback(async () => {
     if (!isPortalAuthenticated) return;
     try {
-      const [freshAnalytics, freshReservations, freshNotifs, freshRooms, freshInv, freshConvs, freshPriceReqs] = await Promise.all([
+      const [freshAnalytics, freshReservations, freshNotifs, freshRooms, freshInv, freshConvs, freshPriceReqs, freshTickets] = await Promise.all([
         isFullAdmin ? api.analyticsOverview().catch(() => null) : Promise.resolve(null),
         isFullAdmin ? api.allReservations().catch(() => null) : Promise.resolve(null),
         isFullAdmin ? api.myNotifications().catch(() => null) : Promise.resolve(null),
@@ -900,6 +901,7 @@ export function useAdminState() {
         api.departmentInventory().catch(() => null),
         api.conversations().catch(() => null),
         isFullAdmin ? api.priceRequests().catch(() => null) : Promise.resolve(null),
+        api.allTickets().catch(() => null),
       ]);
 
       if (freshAnalytics) setData(freshAnalytics);
@@ -916,6 +918,7 @@ export function useAdminState() {
       if (Array.isArray(freshInv)) setInventoryList(freshInv);
       if (Array.isArray(freshConvs)) setGuestConversations(freshConvs);
       if (Array.isArray(freshPriceReqs)) setPriceRequests(freshPriceReqs);
+      if (Array.isArray(freshTickets)) setOpenTicketsCount(countOpenTickets(freshTickets));
     } catch {
       // Background silent catch
     }
@@ -1941,6 +1944,20 @@ export function useAdminState() {
     [priceRequests]
   );
 
+  // Guest Support Ticket Ledger Count State
+  const [openTicketsCount, setOpenTicketsCount] = useState(0);
+
+  const refreshOpenTicketsCount = useCallback(async () => {
+    try {
+      const list = await api.allTickets();
+      if (Array.isArray(list)) {
+        setOpenTicketsCount(countOpenTickets(list));
+      }
+    } catch {
+      // Silent background catch
+    }
+  }, []);
+
   // Conversations & Modals
   const [guestConversations, setGuestConversations] = useState<any[]>([]);
   const [activeChatGuest, setActiveChatGuest] = useState<any>(null);
@@ -2002,6 +2019,7 @@ export function useAdminState() {
       refreshRoomsAndInventory();
       refreshLedgerEntries();
       refreshPriceRequests();
+      refreshOpenTicketsCount();
 
       api
         .myNotifications()
@@ -2064,7 +2082,25 @@ export function useAdminState() {
     } else {
       setLoading(false);
     }
-  }, [isPortalAuthenticated, isStaffUser, profile, refreshReservations, refreshRoomsAndInventory, refreshLedgerEntries]);
+  }, [isPortalAuthenticated, isStaffUser, profile, refreshReservations, refreshRoomsAndInventory, refreshLedgerEntries, refreshOpenTicketsCount]);
+
+  // Realtime ticket badge sync so new guest tickets highlight immediately
+  useEffect(() => {
+    if (!isPortalAuthenticated) {
+      setOpenTicketsCount(0);
+      return;
+    }
+    refreshOpenTicketsCount();
+    const ch = supabase
+      .channel('admin-tickets-badge')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tickets' }, () => {
+        refreshOpenTicketsCount();
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [isPortalAuthenticated, refreshOpenTicketsCount]);
 
   // Auto-reload every 20s
   useEffect(() => {
@@ -2102,12 +2138,16 @@ export function useAdminState() {
     if (activeTab === 'approvals') {
       refreshPriceRequests();
     }
+    if (activeTab === 'tickets') {
+      refreshOpenTicketsCount();
+    }
   }, [
     activeTab,
     refreshRoomsAndInventory,
     refreshReservations,
     refreshLedgerEntries,
     refreshPriceRequests,
+    refreshOpenTicketsCount,
     fetchUsers,
     fetchAuditLogs,
     fetchSecurityPosture,
@@ -2387,6 +2427,10 @@ export function useAdminState() {
     handleIssuePriceCode,
     handleRejectPriceRequest,
     pendingPriceRequestsCount,
+    // Ticket Ledger attention badge
+    openTicketsCount,
+    setOpenTicketsCount,
+    refreshOpenTicketsCount,
   };
 }
 

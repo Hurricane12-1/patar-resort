@@ -84,6 +84,7 @@ export default function Admin() {
         allBookingsCount={state.allBookings.filter((b: any) => isUpcomingReservationFolio(b)).length} unreadNotifsCount={state.unreadNotifsCount}
         usersCount={state.users.length} conversationsCount={state.guestConversations.length}
         pendingApprovalsCount={state.pendingPriceRequestsCount}
+        openTicketsCount={state.openTicketsCount}
         setShowGlossaryModal={state.setShowGlossaryModal} signOut={state.signOut}
         isStaffRestricted={false}
       />
@@ -187,6 +188,7 @@ export default function Admin() {
             <TicketLedgerView
               {...themeProps}
               onBack={() => state.setActiveTab('conversations')}
+              onOpenTicketsCountChange={state.setOpenTicketsCount}
             />
           )}
 

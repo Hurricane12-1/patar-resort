@@ -19,6 +19,7 @@ export interface AdminSidebarProps {
   usersCount: number;
   conversationsCount: number;
   pendingApprovalsCount?: number;
+  openTicketsCount?: number;
   setShowGlossaryModal: (show: boolean) => void;
   signOut: () => void;
   isStaffRestricted?: boolean;
@@ -42,6 +43,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   usersCount,
   conversationsCount,
   pendingApprovalsCount = 0,
+  openTicketsCount = 0,
   setShowGlossaryModal,
   signOut,
   isStaffRestricted = false,
@@ -88,6 +90,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     {
       key: 'tickets',
       label: 'Ticket Ledger',
+      count: openTicketsCount,
+      badgeColor: '#F59E0B',
       icon: <i className="fas fa-ticket" style={{ fontSize: 17 }} />,
     },
     {

@@ -8,9 +8,19 @@ interface TicketLedgerViewProps {
   themeText: string;
   themeMuted: string;
   onBack: () => void;
+  onOpenTicketsCountChange?: (count: number) => void;
 }
 
-export function TicketLedgerView({ isLightMode, themeCardBg, themeBorder, themeShadow, themeText, themeMuted, onBack }: TicketLedgerViewProps) {
+export function TicketLedgerView({
+  isLightMode,
+  themeCardBg,
+  themeBorder,
+  themeShadow,
+  themeText,
+  themeMuted,
+  onBack,
+  onOpenTicketsCountChange,
+}: TicketLedgerViewProps) {
   return (
     <div className="panel" style={{ background: themeCardBg, border: `1px solid ${themeBorder}`, borderRadius: 20, padding: 24, boxShadow: themeShadow, width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 20, paddingBottom: 16, borderBottom: `1px solid ${themeBorder}` }}>
@@ -32,7 +42,14 @@ export function TicketLedgerView({ isLightMode, themeCardBg, themeBorder, themeS
         </button>
       </div>
 
-      <StaffTicketsList isLightMode={isLightMode} themeBg={themeCardBg} themeText={themeText} themeMuted={themeMuted} themeBorder={themeBorder} />
+      <StaffTicketsList
+        isLightMode={isLightMode}
+        themeBg={themeCardBg}
+        themeText={themeText}
+        themeMuted={themeMuted}
+        themeBorder={themeBorder}
+        onOpenTicketsCountChange={onOpenTicketsCountChange}
+      />
     </div>
   );
 }
