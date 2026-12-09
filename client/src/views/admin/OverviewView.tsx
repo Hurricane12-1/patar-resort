@@ -193,11 +193,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     days: salesData,
     monthRevenue,
     monthBookingsCount,
-    monthBookedNights,
-    monthOccupancyPct,
     monthName,
     yearStr,
-    daysInMonth,
   } = useMemo(
     () =>
       buildMonthlySalesSeries({
@@ -218,7 +215,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   }).length;
 
   const revenueSparkline = salesData.map((d: any) => d.revenue);
-  const occupancySparkline = salesData.map((d: any) => Math.min(100, Math.round((d.value / totalUnitsCount) * 100)));
   const bookingsSparkline = salesData.map((d: any) => d.value);
 
   const halfPoint = Math.floor(salesData.length / 2);
@@ -269,7 +265,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </button>
       </div>
 
-      {/* ROW 1: SALES OVERVIEW (LEFT) + 3 STACKED KPI CARDS (RIGHT) */}
+      {/* ROW 1: SALES OVERVIEW (LEFT) + 2 STACKED KPI CARDS (RIGHT) */}
       <div className="admin-grid-split-2 analytics-overview-row" style={{ marginBottom: 18 }}>
         {/* LEFT: SALES OVERVIEW CARD */}
         <div
@@ -413,7 +409,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           )}
         </div>
 
-        {/* RIGHT: 3 STACKED KPI CARDS */}
+        {/* RIGHT: 2 STACKED KPI CARDS */}
         <div className="analytics-kpi-stack">
           {/* KPI Card 1: Revenue · Month */}
           <div
@@ -470,62 +466,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <Sparkline values={revenueSparkline.length > 0 ? revenueSparkline : [0]} width={280} height={32} />
           </div>
 
-          {/* KPI Card 2: Occupancy · Month */}
-          <div
-            className="panel-card kpi-card analytics-kpi-card"
-            style={{
-              background: themeCardBg,
-              border: `1px solid ${themeBorder}`,
-              borderRadius: 16,
-              boxShadow: themeShadow,
-            }}
-            onClick={() => setActiveTab('inventory')}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 10,
-                  background: 'rgba(16, 185, 129, 0.12)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#10B981',
-                  fontSize: '.9rem',
-                }}>
-                  <i className="fas fa-bed" />
-                </span>
-                <span style={{ fontSize: '.82rem', fontWeight: 700, color: themeMuted }}>
-                  Occupancy · {monthName}
-                </span>
-              </div>
-              <span style={{
-                fontSize: '.72rem',
-                fontWeight: 800,
-                color: monthOccupancyPct > 0 ? '#10B981' : '#94A3B8',
-                background: monthOccupancyPct > 0 ? 'rgba(16, 185, 129, 0.12)' : 'rgba(148, 163, 184, 0.12)',
-                padding: '2px 8px',
-                borderRadius: 20,
-              }}>
-                {monthOccupancyPct > 0 ? `▲ ${monthOccupancyPct}%` : '• 0%'}
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '2px 0 2px' }}>
-              <b style={{ fontSize: '1.85rem', fontWeight: 800, color: themeText, fontFamily: "'Plus Jakarta Sans', sans-serif", lineHeight: 1.1 }}>
-                {monthOccupancyPct}%
-              </b>
-            </div>
-
-            <div style={{ fontSize: '.74rem', color: themeMuted, marginBottom: 8 }}>
-              {monthBookedNights} of {totalUnitsCount * daysInMonth} unit-nights · Real-time
-            </div>
-
-            <Sparkline values={occupancySparkline.length > 0 ? occupancySparkline : [0]} width={280} height={32} />
-          </div>
-
-          {/* KPI Card 3: Bookings · Month */}
+          {/* KPI Card 2: Bookings · Month */}
           <div
             className="panel-card kpi-card analytics-kpi-card"
             style={{

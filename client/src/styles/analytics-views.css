@@ -59,6 +59,7 @@
 }
 
 .analytics-kpi-card {
+  flex: 1;
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
