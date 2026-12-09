@@ -3,6 +3,12 @@ import { createPortal } from 'react-dom';
 import { api } from '../../../lib/api';
 import { fmtDate, money } from '../../../lib/format';
 import { stayPayment } from '../../../lib/stayPayment';
+import {
+  CLOSE_COUNTDOWN_SECONDS,
+  CLOSE_REASON_PRESETS,
+  extractClosureComment,
+  validateCloseReason,
+} from '../../../lib/ticketCloseGuard';
 import '../../../styles/ticket-view-dialog.css';
 
 export type TicketAction = 'take' | 'progress' | 'resolve' | 'close';
@@ -11,7 +17,8 @@ export interface TicketViewDialogProps {
   ticket: any;
   isLightMode: boolean;
   busy: boolean;
-  onAction: (ticket: any, action: TicketAction) => Promise<void> | void;
+  initialCloseIntent?: boolean;
+  onAction: (ticket: any, action: TicketAction, note?: string) => Promise<void> | void;
   onViewReceipt: (booking: any) => void;
   onClose: () => void;
 }
@@ -33,7 +40,7 @@ const EVENT_META: Record<string, { label: string; color: string }> = {
   rated: { label: 'Rated', color: '#7C3AED' },
 };
 
-const FOCUSABLE = 'button:not([disabled]), a[href], select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'button:not([disabled]), a[href], select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function formatManilaTimestamp(iso?: string | null): string {
   if (!iso) return '—';
@@ -72,12 +79,36 @@ function getInitials(name?: string | null): string {
     .toUpperCase() || 'G';
 }
 
-export function TicketViewDialog({ ticket, isLightMode, busy, onAction, onViewReceipt, onClose }: TicketViewDialogProps) {
+export function TicketViewDialog({
+  ticket,
+  isLightMode,
+  busy,
+  initialCloseIntent = false,
+  onAction,
+  onViewReceipt,
+  onClose,
+}: TicketViewDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const closeReasonInputRef = useRef<HTMLTextAreaElement>(null);
   const [events, setEvents] = useState<any[]>([]);
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [linkedBooking, setLinkedBooking] = useState<any>(null);
   const [loadingBooking, setLoadingBooking] = useState(false);
+
+  const [closeStep, setCloseStep] = useState<'idle' | 'composing' | 'countdown' | 'committing'>(
+    initialCloseIntent && String(ticket?.status || '').toLowerCase() !== 'closed' ? 'composing' : 'idle'
+  );
+  const [closeReason, setCloseReason] = useState('');
+  const [closeError, setCloseError] = useState<string | null>(null);
+  const [countdownSeconds, setCountdownSeconds] = useState(CLOSE_COUNTDOWN_SECONDS);
+  const [justClosedHighlight, setJustClosedHighlight] = useState(false);
+
+  const onActionRef = useRef(onAction);
+  const ticketRef = useRef(ticket);
+  const closeReasonRef = useRef(closeReason);
+  onActionRef.current = onAction;
+  ticketRef.current = ticket;
+  closeReasonRef.current = closeReason;
 
   useEffect(() => {
     const returnFocusTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -131,10 +162,74 @@ export function TicketViewDialog({ ticket, isLightMode, busy, onAction, onViewRe
     };
   }, [ticket.id, ticket.reservation_id, ticket.booking_code]);
 
+  useEffect(() => {
+    if (closeStep === 'composing') {
+      closeReasonInputRef.current?.focus();
+    }
+  }, [closeStep]);
+
+  useEffect(() => {
+    if (closeStep !== 'countdown') return;
+    setCountdownSeconds(CLOSE_COUNTDOWN_SECONDS);
+    let remaining = CLOSE_COUNTDOWN_SECONDS;
+    const timer = window.setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        window.clearInterval(timer);
+        setCountdownSeconds(0);
+        setCloseStep('committing');
+        const check = validateCloseReason(closeReasonRef.current);
+        Promise.resolve(onActionRef.current(ticketRef.current, 'close', check.trimmed))
+          .then(() => {
+            setJustClosedHighlight(true);
+            setCloseStep('idle');
+            setCloseReason('');
+            setCloseError(null);
+          })
+          .catch(() => {
+            setCloseStep('composing');
+          });
+      } else {
+        setCountdownSeconds(remaining);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [closeStep]);
+
+  const startCloseWorkflow = () => {
+    setCloseError(null);
+    setCloseStep('composing');
+  };
+
+  const beginCloseCountdown = () => {
+    const check = validateCloseReason(closeReason);
+    if (!check.valid) {
+      setCloseError(check.error);
+      closeReasonInputRef.current?.focus();
+      return;
+    }
+    setCloseError(null);
+    setCountdownSeconds(CLOSE_COUNTDOWN_SECONDS);
+    setCloseStep('countdown');
+  };
+
+  const cancelCloseWorkflow = () => {
+    if (closeStep === 'countdown') {
+      setCloseStep('composing');
+    } else {
+      setCloseStep('idle');
+      setCloseError(null);
+    }
+  };
+
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented) return;
     if (event.key === 'Escape') {
       event.stopPropagation();
+      if (closeStep === 'countdown') {
+        cancelCloseWorkflow();
+        return;
+      }
       onClose();
       return;
     }
@@ -155,6 +250,13 @@ export function TicketViewDialog({ ticket, isLightMode, busy, onAction, onViewRe
   const isUrgent = ticket.priority === 'urgent';
   const statusKey = String(ticket.status || 'open');
   const statusLabel = STATUS_LABEL[statusKey] || statusKey;
+  const isClosed = statusKey === 'closed';
+  const closureComment = extractClosureComment(ticket, events);
+  const showResolutionBox = Boolean(
+    ticket.rating ||
+    ticket.feedback ||
+    (ticket.resolution_note && (!isClosed || (closureComment && ticket.resolution_note !== closureComment)))
+  );
   const payment = linkedBooking ? stayPayment(linkedBooking) : null;
   const treeLineColor = isLightMode ? '#CBD5E1' : 'rgba(148, 163, 184, 0.32)';
 
@@ -247,7 +349,24 @@ export function TicketViewDialog({ ticket, isLightMode, busy, onAction, onViewRe
               </div>
             </section>
 
-            {(ticket.resolution_note || ticket.rating || ticket.feedback) && (
+            {isClosed && (
+              <section
+                className={`rv-ticket-closed-notice ${justClosedHighlight ? 'is-highlighted' : ''}`}
+                aria-labelledby="rv-ticket-closure-heading"
+              >
+                <h3 id="rv-ticket-closure-heading" className="rv-ticket-panel-title" style={{ marginBottom: 8 }}>
+                  <span>Closure Reason</span>
+                  <span style={{ color: justClosedHighlight ? '#D97706' : '#64748B', fontWeight: 800 }}>
+                    {justClosedHighlight ? '● Just Closed' : 'Closed Case'}
+                  </span>
+                </h3>
+                <div className="rv-ticket-closed-reason-text">
+                  {closureComment || 'No closing comment was recorded for this ticket.'}
+                </div>
+              </section>
+            )}
+
+            {showResolutionBox && (
               <section className="rv-ticket-panel" aria-labelledby="rv-ticket-resolution-heading">
                 <h3 id="rv-ticket-resolution-heading" className="rv-ticket-panel-title">
                   <span>Resolution &amp; Guest Feedback</span>
@@ -258,7 +377,7 @@ export function TicketViewDialog({ ticket, isLightMode, busy, onAction, onViewRe
                   )}
                 </h3>
                 <dl className="rv-ticket-kv-list">
-                  {ticket.resolution_note && (
+                  {ticket.resolution_note && (!isClosed || ticket.resolution_note !== closureComment) && (
                     <div className="rv-ticket-kv-row">
                       <dt>Staff Reply</dt>
                       <dd>{ticket.resolution_note}</dd>
@@ -538,6 +657,98 @@ export function TicketViewDialog({ ticket, isLightMode, busy, onAction, onViewRe
           </div>
         </div>
 
+        {/* REQUIRED CLOSING COMMENT + 5-SECOND ACCIDENTAL-CLOSE SAFEGUARD */}
+        {ticket.status !== 'closed' && closeStep !== 'idle' && (
+          <div className={`rv-ticket-close-guard ${closeStep === 'countdown' || closeStep === 'committing' ? 'is-counting' : ''}`}>
+            {closeStep === 'composing' ? (
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 8 }}>
+                  <label htmlFor="rv-close-reason-input" style={{ fontSize: '0.82rem', fontWeight: 800 }}>
+                    Why is this ticket being closed? <span style={{ color: '#DC2626' }}>*</span>
+                  </label>
+                  <span style={{ fontSize: '0.74rem', opacity: 0.78 }}>
+                    5-second confirmation timer starts after submitting
+                  </span>
+                </div>
+                <textarea
+                  ref={closeReasonInputRef}
+                  id="rv-close-reason-input"
+                  className="rv-ticket-textarea"
+                  value={closeReason}
+                  onChange={(e) => {
+                    setCloseReason(e.target.value);
+                    if (closeError) setCloseError(null);
+                  }}
+                  placeholder="Enter a clear closing comment (e.g., Guest confirmed schedule adjustment by phone, duplicate inquiry, etc.)"
+                  maxLength={500}
+                />
+                <div className="rv-ticket-preset-row" aria-label="Quick closing reasons">
+                  {CLOSE_REASON_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className="rv-ticket-preset-chip"
+                      onClick={() => {
+                        setCloseReason(preset);
+                        if (closeError) setCloseError(null);
+                      }}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                {closeError && (
+                  <p role="alert" style={{ margin: '8px 0 0', fontSize: '0.78rem', fontWeight: 700, color: '#DC2626' }}>
+                    {closeError}
+                  </p>
+                )}
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
+                  <button type="button" className="rv-ticket-btn rv-ticket-btn-outline" onClick={cancelCloseWorkflow}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="rv-ticket-btn rv-ticket-btn-danger"
+                    onClick={beginCloseCountdown}
+                    disabled={busy}
+                  >
+                    Close Ticket (5s Timer)
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.86rem', fontWeight: 800, color: isLightMode ? '#B91C1C' : '#FCA5A5' }}>
+                      {closeStep === 'committing'
+                        ? 'Finalizing ticket closure…'
+                        : `Closing ticket in ${countdownSeconds}s — click Cancel if accidental`}
+                    </div>
+                    <div style={{ fontSize: '0.79rem', marginTop: 3, opacity: 0.88 }}>
+                      Comment: <b>“{closeReason.trim()}”</b>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="rv-ticket-btn rv-ticket-btn-outline"
+                    disabled={closeStep === 'committing' || busy}
+                    onClick={cancelCloseWorkflow}
+                  >
+                    Cancel ({countdownSeconds}s)
+                  </button>
+                </div>
+                <div className="rv-ticket-countdown-bar-track" aria-hidden="true">
+                  <div
+                    className="rv-ticket-countdown-bar-fill"
+                    style={{ width: `${Math.max(0, Math.min(100, (countdownSeconds / CLOSE_COUNTDOWN_SECONDS) * 100))}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* CORPORATE ACTION FOOTER */}
         <footer className="rv-ticket-footer">
           <div className="rv-ticket-btn-group">
@@ -545,7 +756,7 @@ export function TicketViewDialog({ ticket, isLightMode, busy, onAction, onViewRe
               <button
                 type="button"
                 className="rv-ticket-btn rv-ticket-btn-primary"
-                disabled={busy}
+                disabled={busy || closeStep === 'countdown' || closeStep === 'committing'}
                 onClick={() => onAction(ticket, 'take')}
               >
                 {busy ? 'Saving…' : 'Take Ticket'}
@@ -555,7 +766,7 @@ export function TicketViewDialog({ ticket, isLightMode, busy, onAction, onViewRe
               <button
                 type="button"
                 className="rv-ticket-btn rv-ticket-btn-outline"
-                disabled={busy}
+                disabled={busy || closeStep === 'countdown' || closeStep === 'committing'}
                 onClick={() => onAction(ticket, 'progress')}
               >
                 Mark In Progress
@@ -565,18 +776,18 @@ export function TicketViewDialog({ ticket, isLightMode, busy, onAction, onViewRe
               <button
                 type="button"
                 className="rv-ticket-btn rv-ticket-btn-success"
-                disabled={busy}
+                disabled={busy || closeStep === 'countdown' || closeStep === 'committing'}
                 onClick={() => onAction(ticket, 'resolve')}
               >
                 Resolve Case
               </button>
             )}
-            {ticket.status !== 'closed' && (
+            {ticket.status !== 'closed' && closeStep === 'idle' && (
               <button
                 type="button"
-                className="rv-ticket-btn rv-ticket-btn-outline"
+                className="rv-ticket-btn rv-ticket-btn-danger"
                 disabled={busy}
-                onClick={() => onAction(ticket, 'close')}
+                onClick={startCloseWorkflow}
               >
                 Close Ticket
               </button>

@@ -106,6 +106,7 @@ export default function StaffTicketsList({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [pendingCloseTicketId, setPendingCloseTicketId] = useState<string | null>(null);
   const [receiptBooking, setReceiptBooking] = useState<any>(null);
 
   const [statusFilter, setStatusFilter] = useState('');
@@ -185,9 +186,9 @@ export default function StaffTicketsList({
     setSearch('');
   };
 
-  const runAction = async (ticket: any, action: TicketAction) => {
-    let note = '';
-    if (action === 'resolve') {
+  const runAction = async (ticket: any, action: TicketAction, providedNote?: string) => {
+    let note = typeof providedNote === 'string' ? providedNote.trim() : '';
+    if (action === 'resolve' && !note) {
       const answer = window.prompt(`Reply to the guest for ${ticket.tracking_id} (optional):`, '');
       if (answer === null) return;
       note = answer.trim();
@@ -416,7 +417,9 @@ export default function StaffTicketsList({
                         </span>
                       )}
                       {t.resolution_note && (
-                        <span style={{ ...sub, color: isLightMode ? '#047857' : '#34D399' }}>Reply: {t.resolution_note}</span>
+                        <span style={{ ...sub, color: t.status === 'closed' ? (isLightMode ? '#B45309' : '#FBBF24') : (isLightMode ? '#047857' : '#34D399') }}>
+                          {t.status === 'closed' ? `Closed reason: ${t.resolution_note}` : `Reply: ${t.resolution_note}`}
+                        </span>
                       )}
                     </td>
                     <td style={cell}>
@@ -451,6 +454,10 @@ export default function StaffTicketsList({
                             const action = e.target.value as TicketAction | 'view' | '';
                             e.target.value = '';
                             if (action === 'view') {
+                              setPendingCloseTicketId(null);
+                              setSelectedTicketId(String(t.id));
+                            } else if (action === 'close') {
+                              setPendingCloseTicketId(String(t.id));
                               setSelectedTicketId(String(t.id));
                             } else if (action) {
                               runAction(t, action);
@@ -477,12 +484,17 @@ export default function StaffTicketsList({
 
       {selectedTicket && !receiptBooking && (
         <TicketViewDialog
+          key={`${selectedTicket.id}-${pendingCloseTicketId === String(selectedTicket.id) ? 'close' : 'view'}`}
           ticket={selectedTicket}
           isLightMode={isLightMode}
           busy={busyId === selectedTicket.id}
+          initialCloseIntent={pendingCloseTicketId === String(selectedTicket.id)}
           onAction={runAction}
           onViewReceipt={(booking) => setReceiptBooking(booking)}
-          onClose={() => setSelectedTicketId(null)}
+          onClose={() => {
+            setPendingCloseTicketId(null);
+            setSelectedTicketId(null);
+          }}
         />
       )}
 

@@ -313,6 +313,9 @@ r.patch('/tickets/:id', authenticate, requireFrontDeskOrAdmin, validate(staffSch
     patch.resolution_note = note || ticket.resolution_note || null;
     if (!ticket.assigned_to) claim();
   } else if (action === 'close') {
+    if (String(note || '').trim().length < 3) {
+      throw new ApiError(422, 'Please provide a brief comment explaining why this ticket is being closed.');
+    }
     patch.status = 'closed';
     patch.resolution_note = note || ticket.resolution_note || null;
   }
