@@ -1855,7 +1855,15 @@ export const api = {
   },
 
   // Support tickets
-  createTicket: (body: { reservation_id: string; category: string; priority: 'normal' | 'urgent'; subject: string; details: string }) =>
+  createTicket: (body: {
+    reservation_id?: string | null;
+    booking_code?: string | null;
+    is_other?: boolean;
+    category: string;
+    priority: 'normal' | 'urgent';
+    subject: string;
+    details: string;
+  }) =>
     req('/tickets', { method: 'POST', body }),
   myTickets: async () => {
     const rows = await req('/tickets/mine');

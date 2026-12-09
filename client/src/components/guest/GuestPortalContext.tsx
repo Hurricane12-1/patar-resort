@@ -318,18 +318,24 @@ export function GuestPortalProvider({ children }: { children: ReactNode }) {
 
   const fileTicket = useCallback(
     async ({ bookingId, topic, subject, message, priority }: { bookingId: string; topic: string; subject: string; message: string; priority: 'normal' | 'urgent' }) => {
-      const booking = bookings.find((b) => b.id === bookingId);
-      if (!signedIn || !booking?.dbId) {
-        throw new Error('Tickets can only be filed for a booking made on your account.');
+      if (!signedIn) {
+        throw new Error('Sign in to your guest account before filing a ticket.');
+      }
+      const isOther = bookingId === '__others__' || !bookingId;
+      const booking = isOther ? undefined : bookings.find((b) => b.id === bookingId);
+      if (!isOther && !booking?.dbId) {
+        throw new Error('Tickets can only be filed for a booking made on your account, or choose Others.');
       }
       const ticket = (await api.createTicket({
-        reservation_id: booking.dbId,
+        reservation_id: isOther ? null : booking!.dbId!,
+        booking_code: isOther ? null : booking!.reference,
+        is_other: isOther,
         category: topic,
         priority,
         subject: subject.trim(),
         details: message.trim(),
       })) as GuestTicket;
-      if (topic === PROBLEM_TOPIC) {
+      if (!isOther && booking?.dbId && topic === PROBLEM_TOPIC) {
         try {
           await api.fileDispute({
             reservation_id: booking.dbId,

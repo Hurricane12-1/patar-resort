@@ -264,12 +264,13 @@ function RequestForm({
         .sort((a, b) => a.checkIn.localeCompare(b.checkIn))
         .map((b) => ({
           id: b.id,
-          label: `${portal.roomFor(b).name} · ${formatDateRange(b.checkIn, b.checkOut)}`,
+          code: b.reference,
+          label: `${b.reference} · ${portal.roomFor(b).name} · ${formatDateRange(b.checkIn, b.checkOut)}`,
         })),
     [portal.bookings, portal.roomFor, portal.today]
   );
-  const eligible = portal.mode === 'account' && bookingOptions.length > 0;
-  const [bookingId, setBookingId] = useState(presetBooking);
+  const eligible = portal.mode === 'account';
+  const [bookingId, setBookingId] = useState(presetBooking || '__others__');
   const [topic, setTopic] = useState(REQUEST_TOPICS[0]);
   const [priority, setPriority] = useState<'normal' | 'urgent'>('normal');
   const [subject, setSubject] = useState('');
@@ -283,8 +284,14 @@ function RequestForm({
   }, [presetBooking]);
 
   useEffect(() => {
-    if (!bookingId && bookingOptions.length > 0) setBookingId(bookingOptions[0].id);
-  }, [bookingId, bookingOptions]);
+    if (bookingId === '__others__' && bookingOptions.length > 0 && !presetBooking) {
+      setBookingId(bookingOptions[0].id);
+    } else if (!bookingId) {
+      setBookingId(bookingOptions[0]?.id || '__others__');
+    }
+  }, [bookingId, bookingOptions, presetBooking]);
+
+  const selectedBookingOption = bookingOptions.find((o) => o.id === bookingId) || null;
 
   useEffect(() => {
     if (presetSubject) setSubject(presetSubject.slice(0, 80));
@@ -358,7 +365,13 @@ function RequestForm({
             <div className="mt-4 flex gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-950/60 px-4 py-3 text-[13.5px] text-emerald-200" role="status">
               <GuestIcon name="check" className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.2} />
               <p>
-                Ticket <span className="font-mono font-semibold">{lastSent.tracking_id}</span> is filed. Quote this ID when you call. The front desk will reply here and in your chat above.
+                Ticket <span className="font-mono font-semibold">{lastSent.tracking_id}</span>
+                {lastSent.booking_code ? (
+                  <> for booking <span className="font-mono font-semibold">{lastSent.booking_code}</span></>
+                ) : (
+                  <> (Others / general inquiry)</>
+                )}{' '}
+                is filed. Quote this ID when you call. The front desk will reply here and in your chat above.
               </p>
             </div>
           )}
@@ -366,7 +379,7 @@ function RequestForm({
           <form onSubmit={submit} noValidate className="mt-5 space-y-4">
             <div>
               <label htmlFor="gp-request-booking" className="block text-[12.5px] font-semibold text-slate-300">
-                Booking
+                Booking Code / Stay
               </label>
               <select id="gp-request-booking" value={bookingId} onChange={(e) => setBookingId(e.target.value)} className={fieldClass}>
                 {bookingOptions.map((option) => (
@@ -374,7 +387,19 @@ function RequestForm({
                     {option.label}
                   </option>
                 ))}
+                <option value="__others__" className="bg-[#040e22] text-white">
+                  Others (No booking · generate separate ID)
+                </option>
               </select>
+              <p className="mt-1.5 text-[12px] text-slate-400">
+                {selectedBookingOption ? (
+                  <>
+                    Booking code: <span className="font-mono font-semibold text-[#38BDF8]">{selectedBookingOption.code}</span>
+                  </>
+                ) : (
+                  <>Others selected (experimental): a separate tracking ID like <span className="font-mono text-[#38BDF8]">OTH-2026-XXXXXX</span> will be generated.</>
+                )}
+              </p>
             </div>
             <div>
               <label htmlFor="gp-request-topic" className="block text-[12.5px] font-semibold text-slate-300">
@@ -502,6 +527,7 @@ function TicketCard({ ticket }: { ticket: GuestTicket }) {
           <p className="text-[14px] font-semibold text-white">{ticket.subject}</p>
           <p className="text-[12.5px] text-slate-400">
             {ticket.category}
+            {ticket.booking_code ? ` · ${ticket.booking_code}` : ''}
             {ticket.room_name ? ` · ${ticket.room_name}` : ''} · {formatRelativeTime(ticket.created_at)}
           </p>
         </div>

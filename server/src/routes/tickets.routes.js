@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { asyncH, ApiError } from '../middleware/errors.js';
@@ -21,7 +22,9 @@ const MAX_OPEN_TICKETS = 5;
 const NOT_BOOKABLE_STATUSES = ['cancelled', 'rejected'];
 
 const fileSchema = z.object({
-  reservation_id: z.string().uuid('Choose the booking this ticket is about.'),
+  reservation_id: z.string().uuid('Choose the booking this ticket is about.').nullable().optional(),
+  booking_code: z.string().trim().max(40).nullable().optional(),
+  is_other: z.boolean().optional().default(false),
   category: z.enum(CATEGORIES, { errorMap: () => ({ message: 'Choose a category.' }) }),
   priority: z.enum(['normal', 'urgent']).default('normal'),
   subject: z.string().trim().min(4, 'Give the ticket a short title.').max(80),
@@ -124,11 +127,21 @@ async function ownTicket(client, id, user) {
   return ticket;
 }
 
-/** POST /api/tickets: file a ticket for one of the guest's own bookings. */
+/** Experimental non-booking tracking ID for "Others" inquiries (skips R-000-000-001 trigger). */
+async function generateOtherTrackingId(client) {
+  const year = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric' }).format(new Date());
+  for (let i = 0; i < 6; i++) {
+    const candidate = `OTH-${year}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const { data } = await client.from('tickets').select('id').eq('tracking_id', candidate).maybeSingle();
+    if (!data) return candidate;
+  }
+  return `OTH-${year}-${Date.now().toString().slice(-6)}`;
+}
+
+/** POST /api/tickets: file a ticket for one of the guest's own bookings, or a general "Others" inquiry. */
 r.post('/tickets', authenticate, validate(fileSchema), asyncH(async (req, res) => {
   const client = await getSystemAdminClient();
-  const { reservation_id, category, priority, subject, details } = req.body;
-  const booking = await ownedBooking(client, reservation_id, req.user);
+  const { reservation_id, booking_code, is_other, category, priority, subject, details } = req.body;
 
   const { count } = await client
     .from('tickets')
@@ -139,21 +152,51 @@ r.post('/tickets', authenticate, validate(fileSchema), asyncH(async (req, res) =
     throw new ApiError(429, `You already have ${MAX_OPEN_TICKETS} open tickets. Please wait for a reply or resolve one first.`);
   }
 
-  const { data: ticket, error } = await client
-    .from('tickets')
-    .insert({
+  let insertRow;
+  let notifyReservationId = null;
+
+  if (!is_other && reservation_id) {
+    const booking = await ownedBooking(client, reservation_id, req.user);
+    notifyReservationId = booking.id;
+    insertRow = {
       guest_id: req.user.id,
       guest_name: booking.guest_name || req.user.full_name || req.user.name || 'Guest',
       guest_email: booking.email || req.user.email || null,
       guest_phone: booking.phone || null,
       reservation_id: booking.id,
-      booking_code: booking.booking_code,
+      booking_code: booking.booking_code || booking_code || null,
       room_name: booking.rooms?.name || null,
       category,
       priority,
       subject,
       details,
-    })
+    };
+  } else {
+    const { data: profile } = await client
+      .from('profiles')
+      .select('full_name, email, phone')
+      .eq('id', req.user.id)
+      .maybeSingle();
+    const otherTrackingId = await generateOtherTrackingId(client);
+    insertRow = {
+      tracking_id: otherTrackingId,
+      guest_id: req.user.id,
+      guest_name: profile?.full_name || req.user.full_name || req.user.name || 'Guest',
+      guest_email: profile?.email || req.user.email || null,
+      guest_phone: profile?.phone || req.user.phone || null,
+      reservation_id: null,
+      booking_code: null,
+      room_name: 'Others / General',
+      category,
+      priority,
+      subject,
+      details,
+    };
+  }
+
+  const { data: ticket, error } = await client
+    .from('tickets')
+    .insert(insertRow)
     .select()
     .single();
   if (error) throw new ApiError(500, error.message);
@@ -163,7 +206,7 @@ r.post('/tickets', authenticate, validate(fileSchema), asyncH(async (req, res) =
     type: 'ticket',
     title: `${ticket.tracking_id}${priority === 'urgent' ? ' (urgent)' : ''}`,
     body: `${subject} · ${category} · ${ticket.guest_name}`,
-    reservationId: booking.id,
+    reservationId: notifyReservationId,
   });
   res.status(201).json(ticket);
 }));
