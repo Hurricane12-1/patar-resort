@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'r
 import { api } from '../lib/api';
 import { toast } from './Toasts';
 import { chevronSelectStyle } from '../lib/selectChevron';
+import { TicketViewDialog } from './admin/modals/TicketViewDialog';
+import { GuestFolioReceiptModal } from './admin/modals/GuestFolioReceiptModal';
 
 interface StaffTicketsListProps {
   isLightMode: boolean;
@@ -94,6 +96,8 @@ export default function StaffTicketsList({ isLightMode, themeBg, themeText, them
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [receiptBooking, setReceiptBooking] = useState<any>(null);
 
   const [statusFilter, setStatusFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
@@ -150,6 +154,11 @@ export default function StaffTicketsList({ isLightMode, themeBg, themeText, them
       return timeOf(b.created_at) - timeOf(a.created_at);
     });
   }, [tickets, statusFilter, categoryFilter, priorityFilter, handlerFilter, sortKey, search]);
+
+  const selectedTicket = useMemo(
+    () => (selectedTicketId ? tickets.find((t) => String(t.id) === String(selectedTicketId)) || null : null),
+    [tickets, selectedTicketId]
+  );
 
   const filtersActive = Boolean(statusFilter || categoryFilter || priorityFilter || handlerFilter || search.trim());
 
@@ -338,9 +347,32 @@ export default function StaffTicketsList({ isLightMode, themeBg, themeText, them
               visible.map((t) => {
                 const tone = STATUS_TONE[t.status] || STATUS_TONE.closed;
                 return (
-                  <tr key={t.id}>
+                  <tr
+                    key={t.id}
+                    onClick={() => setSelectedTicketId(String(t.id))}
+                    style={{
+                      cursor: 'pointer',
+                      transition: 'background-color 0.15s ease',
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = isLightMode ? '#F8FAFC' : 'rgba(56,189,248,0.08)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = 'transparent';
+                    }}
+                    title="Click to view full ticket form and tracking history"
+                  >
                     <td style={{ ...cell, fontFamily: 'var(--font-sans)', fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: isLightMode ? '#006699' : '#38BDF8', whiteSpace: 'nowrap' }}>
-                      {t.tracking_id}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedTicketId(String(t.id));
+                        }}
+                        style={{ border: 'none', background: 'none', padding: 0, color: 'inherit', font: 'inherit', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: 3 }}
+                      >
+                        {t.tracking_id}
+                      </button>
                       {t.priority === 'urgent' && (
                         <span style={{ display: 'block', marginTop: 4, fontSize: '.66rem', fontWeight: 800, color: '#E11D48', fontFamily: 'inherit' }}>URGENT</span>
                       )}
@@ -386,22 +418,33 @@ export default function StaffTicketsList({ isLightMode, themeBg, themeText, them
                       {formatWhen(t.created_at)}
                       {t.updated_at && t.updated_at !== t.created_at && <span style={sub}>Updated {formatWhen(t.updated_at)}</span>}
                     </td>
-                    <td style={cell}>
+                    <td style={cell} onClick={(e) => e.stopPropagation()}>
                       {t.status === 'closed' ? (
-                        <span style={{ color: themeMuted }}>No actions</span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedTicketId(String(t.id))}
+                          style={{ padding: '6px 12px', borderRadius: 8, border: `1px solid ${themeBorder}`, background: 'transparent', color: themeText, fontSize: '.78rem', fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          View details
+                        </button>
                       ) : (
                         <select
                           aria-label={`Actions for ${t.tracking_id}`}
                           value=""
                           disabled={busyId === t.id}
                           onChange={(e) => {
-                            const action = e.target.value as TicketAction | '';
+                            const action = e.target.value as TicketAction | 'view' | '';
                             e.target.value = '';
-                            if (action) runAction(t, action);
+                            if (action === 'view') {
+                              setSelectedTicketId(String(t.id));
+                            } else if (action) {
+                              runAction(t, action);
+                            }
                           }}
                           style={{ padding: '6px 28px 6px 10px', borderRadius: 8, border: '1px solid #006699', backgroundColor: '#006699', ...chevronSelectStyle('#FFFFFF'), color: '#FFFFFF', fontSize: '.78rem', fontWeight: 700, cursor: 'pointer' }}
                         >
                           <option value="">{busyId === t.id ? 'Saving…' : 'Actions'}</option>
+                          <option value="view">View details</option>
                           {t.status === 'open' && <option value="take">Take this ticket</option>}
                           {t.status !== 'in_progress' && <option value="progress">Mark in progress</option>}
                           {t.status !== 'resolved' && <option value="resolve">Resolve</option>}
@@ -416,6 +459,24 @@ export default function StaffTicketsList({ isLightMode, themeBg, themeText, them
           </tbody>
         </table>
       </div>
+
+      {selectedTicket && !receiptBooking && (
+        <TicketViewDialog
+          ticket={selectedTicket}
+          isLightMode={isLightMode}
+          busy={busyId === selectedTicket.id}
+          onAction={runAction}
+          onViewReceipt={(booking) => setReceiptBooking(booking)}
+          onClose={() => setSelectedTicketId(null)}
+        />
+      )}
+
+      {receiptBooking && (
+        <GuestFolioReceiptModal
+          booking={receiptBooking}
+          onClose={() => setReceiptBooking(null)}
+        />
+      )}
     </section>
   );
 }

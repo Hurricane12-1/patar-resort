@@ -1869,6 +1869,37 @@ export const api = {
   },
   updateTicket: (id: string, body: { action: 'take' | 'progress' | 'resolve' | 'close'; note?: string }) =>
     req(`/tickets/${id}`, { method: 'PATCH', body }),
+  ticketEvents: async (id: string) => {
+    const rows = await req(`/tickets/${id}/events`, { timeoutMs: 10000 });
+    return Array.isArray(rows) ? rows : [];
+  },
+  reservationForTicket: async (ticket: { reservation_id?: string | null; booking_code?: string | null }) => {
+    const resId = String(ticket?.reservation_id || '').trim();
+    const code = String(ticket?.booking_code || '').trim();
+    if (!resId && !code) return null;
+    try {
+      const sb = await ensureSupabaseSession();
+      let query = sb
+        .from('reservations')
+        .select('*, profiles(full_name, phone, email), rooms(name, slug, category, amenities, rate_php)');
+      query = resId ? query.eq('id', resId) : query.eq('booking_code', code);
+      const { data, error } = await query.maybeSingle();
+      if (!error && data) {
+        return {
+          ...data,
+          guest_email: data.email || data.guest_email || data.profiles?.email || '',
+        };
+      }
+    } catch {}
+    try {
+      const list = await api.allReservations({ includeClosed: true });
+      const found = (Array.isArray(list) ? list : []).find(
+        (b: any) => (resId && String(b.id) === resId) || (code && String(b.booking_code) === code)
+      );
+      if (found) return found;
+    } catch {}
+    return null;
+  },
 
   // Mandated Account Chat Reload & Persistence
   myChatMessages: async (guestSessionId?: string) => {
