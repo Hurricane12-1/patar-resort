@@ -631,14 +631,20 @@ r.patch('/reservations/:id/cancel', authenticate, asyncH(async (req, res) => {
 
 // ---- staff & admin ----
 r.get('/reservations', authenticate, requireReservationDesk, asyncH(async (req, res) => {
+  const includeClosed = String(req.query.include_closed || '').toLowerCase() === 'true';
+  const CLOSED_STATUSES = new Set(['checked_out', 'cancelled', 'rejected', 'no_show']);
   const sysClient = await getSystemAdminClient();
   const client = req.sb || sysClient;
   const dbList = [];
   try {
     const pageSize = 1000;
     for (let from = 0; from < 5000; from += pageSize) {
-      const res = await client.from('reservations')
-        .select('*, profiles(full_name, phone, email), rooms(name, slug, category, amenities, rate_php)')
+      let query = client.from('reservations')
+        .select('*, profiles(full_name, phone, email), rooms(name, slug, category, amenities, rate_php)');
+      if (!includeClosed) {
+        query = query.not('status', 'in', '(checked_out,cancelled,rejected,no_show)');
+      }
+      const res = await query
         .order('check_in', { ascending: false })
         .range(from, from + pageSize - 1);
       if (res.error || !Array.isArray(res.data) || res.data.length === 0) break;
@@ -646,7 +652,9 @@ r.get('/reservations', authenticate, requireReservationDesk, asyncH(async (req, 
       if (res.data.length < pageSize) break;
     }
   } catch {}
-  const localList = getLocalReservations();
+  const localList = getLocalReservations().filter((b) =>
+    includeClosed || !CLOSED_STATUSES.has(String(b?.status || '').toLowerCase())
+  );
 
   const mergedMap = new Map();
   for (const b of [...localList, ...dbList]) {

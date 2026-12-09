@@ -2,6 +2,8 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ACTIONS_THAT_OPEN_ANOTHER_DIALOG,
+  isActiveReservationFolio,
+  isUpcomingReservationFolio,
   reservationFolioCode,
   reservationGuestName,
   reservationNotes,
@@ -10,6 +12,7 @@ import {
   reservationPhone,
   reservationStatusLabel,
   reservationStatusTone,
+  sortLatestActiveReservations,
 } from '../src/lib/reservationView.ts';
 
 describe('reservation labels', () => {
@@ -60,5 +63,36 @@ describe('ACTIONS_THAT_OPEN_ANOTHER_DIALOG', () => {
     assert.equal(ACTIONS_THAT_OPEN_ANOTHER_DIALOG.has('edit'), true);
     assert.equal(ACTIONS_THAT_OPEN_ANOTHER_DIALOG.has('checked_in'), false);
     assert.equal(ACTIONS_THAT_OPEN_ANOTHER_DIALOG.has('cancelled'), false);
+  });
+});
+
+describe('active reservation list filtering', () => {
+  test('excludes checked_out and closed stays while keeping requests, checked_in, and confirmed', () => {
+    assert.equal(isActiveReservationFolio({ status: 'pending' }), true);
+    assert.equal(isActiveReservationFolio({ status: 'confirmed' }), true);
+    assert.equal(isActiveReservationFolio({ status: 'checked_in' }), true);
+    assert.equal(isActiveReservationFolio({ status: 'on_hold' }), true);
+    assert.equal(isActiveReservationFolio({ status: 'checked_out' }), false);
+    assert.equal(isActiveReservationFolio({ status: 'cancelled' }), false);
+    assert.equal(isActiveReservationFolio({ status: 'no_show' }), false);
+  });
+
+  test('counts only upcoming and active checked-in folios in the sidebar badge', () => {
+    const today = '2026-12-10';
+    assert.equal(isUpcomingReservationFolio({ status: 'confirmed', check_in: '2026-12-12', check_out: '2026-12-13' }, today), true);
+    assert.equal(isUpcomingReservationFolio({ status: 'pending', check_in: '2026-12-10', check_out: '2026-12-11' }, today), true);
+    assert.equal(isUpcomingReservationFolio({ status: 'checked_in', check_in: '2026-12-09', check_out: '2026-12-11' }, today), true);
+    assert.equal(isUpcomingReservationFolio({ status: 'confirmed', check_in: '2026-12-08', check_out: '2026-12-09' }, today), false);
+    assert.equal(isUpcomingReservationFolio({ status: 'checked_out', check_in: '2026-12-15', check_out: '2026-12-16' }, today), false);
+    assert.equal(isUpcomingReservationFolio({ status: 'cancelled', check_in: '2026-12-15', check_out: '2026-12-16' }, today), false);
+  });
+
+  test('orders active folios with the newest requests and check-ins first', () => {
+    const ordered = sortLatestActiveReservations([
+      { id: 'old', created_at: '2026-12-08T10:00:00+08:00', check_in: '2026-12-20' },
+      { id: 'newest', created_at: '2026-12-10T03:00:00+08:00', check_in: '2026-12-12' },
+      { id: 'mid', created_at: '2026-12-09T15:00:00+08:00', check_in: '2026-12-15' },
+    ]);
+    assert.deepEqual(ordered.map((r) => r.id), ['newest', 'mid', 'old']);
   });
 });

@@ -1160,9 +1160,10 @@ export const api = {
   deleteReservation: async (id: string) => {
     return await req(`/reservations/${id}`, { method: 'DELETE' });
   },
-  allReservations: async () => {
+  allReservations: async ({ includeClosed = false }: { includeClosed?: boolean } = {}) => {
     try {
-      const res = await req('/reservations');
+      const path = includeClosed ? '/reservations?include_closed=true' : '/reservations';
+      const res = await req(path);
       if (Array.isArray(res)) {
         return res.map((r: any) => ({
           ...r,
@@ -1172,17 +1173,27 @@ export const api = {
     } catch {}
     try {
       const sb = await ensureSupabaseSession();
-      const { data, error } = await sb
-        .from('reservations')
-        .select('*, profiles(full_name, phone, email), rooms(name, slug, category, amenities, rate_php)')
-        .order('check_in', { ascending: false })
-        .limit(1000);
-      if (!error && Array.isArray(data)) {
-        return data.map((r: any) => ({
-          ...r,
-          guest_email: r.email || r.guest_email || r.profiles?.email || '',
-        }));
+      const rows: any[] = [];
+      const pageSize = 1000;
+      const maxRows = includeClosed ? 5000 : 1000;
+      for (let from = 0; from < maxRows; from += pageSize) {
+        let query = sb
+          .from('reservations')
+          .select('*, profiles(full_name, phone, email), rooms(name, slug, category, amenities, rate_php)');
+        if (!includeClosed) {
+          query = query.not('status', 'in', '(checked_out,cancelled,rejected,no_show)');
+        }
+        const { data, error } = await query
+          .order('check_in', { ascending: false })
+          .range(from, from + pageSize - 1);
+        if (error || !Array.isArray(data) || data.length === 0) break;
+        rows.push(...data);
+        if (data.length < pageSize) break;
       }
+      return rows.map((r: any) => ({
+        ...r,
+        guest_email: r.email || r.guest_email || r.profiles?.email || '',
+      }));
     } catch {}
     return [];
   },
@@ -1330,13 +1341,29 @@ export const api = {
     } catch {}
     try {
       const sb = await ensureSupabaseSession();
-      const [roomsRes, bookingsRes] = await Promise.all([
-        sb.from('rooms').select('*').eq('is_active', true),
-        sb.from('reservations').select('*, profiles(full_name, phone, email), rooms(name, slug, category, amenities, rate_php)').order('check_in', { ascending: false }).limit(1000),
+      const today = getManilaTodayISO();
+      const analyticsYearStart = `${today.slice(0, 4)}-01-01`;
+      const fetchLeanAnalyticsBookings = async () => {
+        const rows: any[] = [];
+        const pageSize = 1000;
+        for (let from = 0; from < 5000; from += pageSize) {
+          const { data, error } = await sb
+            .from('reservations')
+            .select('id, room_id, total_php, downpayment_php, payment_status, status, check_in, check_out, guests, created_at')
+            .gte('check_in', analyticsYearStart)
+            .order('check_in', { ascending: false })
+            .range(from, from + pageSize - 1);
+          if (error || !Array.isArray(data) || data.length === 0) break;
+          rows.push(...data);
+          if (data.length < pageSize) break;
+        }
+        return rows;
+      };
+      const [roomsRes, bookings] = await Promise.all([
+        sb.from('rooms').select('id, name, category, units, rate_php').eq('is_active', true),
+        fetchLeanAnalyticsBookings(),
       ]);
       const rooms = Array.isArray(roomsRes.data) ? roomsRes.data.map(normalizeRoom) : [];
-      const bookings = Array.isArray(bookingsRes.data) ? bookingsRes.data : [];
-      const today = getManilaTodayISO();
       const activeBookings = bookings.filter((b: any) => !['cancelled', 'rejected', 'expired'].includes(String(b.status || '').toLowerCase()));
       const totalRev = activeBookings.reduce((s: number, b: any) => s + (Number(b.total_php) || 0), 0);
       const totalUnits = rooms.reduce((s: number, r: any) => s + (Number(r.units) || 1), 0);
@@ -2136,7 +2163,7 @@ export const api = {
         return await res.text();
       }
     } catch {}
-    const bookings = await api.allReservations();
+    const bookings = await api.allReservations({ includeClosed: true });
     const headers = ['id', 'guest_name', 'phone', 'check_in', 'check_out', 'guests', 'total_php', 'payment_method', 'status'];
     const lines = [headers.join(',')];
     for (const b of bookings) {

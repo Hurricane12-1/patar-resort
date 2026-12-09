@@ -15,6 +15,7 @@ import { ReservationViewDialog } from '../../components/admin/modals/Reservation
 import { api } from '../../lib/api';
 import { resolveReservationOfferingType, getManilaTodayISO, addDaysISO, OfferingType } from '../../lib/offeringSpecs';
 import { reservationRoomName, roomNameLookup } from '../../lib/reservationRoom';
+import { isActiveReservationFolio, sortLatestActiveReservations } from '../../lib/reservationView';
 import { forecastMonth, monthOnTheBooks, collectedFor, nextYearMonth, manilaTodayIso, type MonthForecast } from '../../lib/revenueForecast';
 
 const MIN_LIST_ROWS = 8;
@@ -111,7 +112,8 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
   const [reservationFilter, setReservationFilter] = useState<string>(() => {
     try {
       if (typeof localStorage !== 'undefined') localStorage.removeItem('jd_admin_res_filter');
-      return (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('jd_admin_res_filter') : 'all') || 'all';
+      const saved = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('jd_admin_res_filter') : 'all') || 'all';
+      return ['checked_out', 'cancelled', 'no_show'].includes(saved) ? 'all' : saved;
     } catch {
       return 'all';
     }
@@ -201,7 +203,12 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
 
   const roomNames = useMemo(() => roomNameLookup(roomsList, activeRoomsList), [roomsList, activeRoomsList]);
 
-  const filteredBookings = allBookings.filter((b: any) => {
+  const activeFolios = useMemo(
+    () => sortLatestActiveReservations(allBookings.filter(isActiveReservationFolio)),
+    [allBookings]
+  );
+
+  const filteredBookings = activeFolios.filter((b: any) => {
     if (bookingTypeFilter !== 'all' && resolveReservationOfferingType(b) !== bookingTypeFilter) return false;
     if (reservationFilter !== 'all') {
       if (reservationFilter === 'maintenance') {
@@ -225,18 +232,15 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
   });
 
   const statusCounts = useMemo(() => {
-    const all = allBookings.length;
-    const confirmed = allBookings.filter((b: any) => b.status === 'confirmed').length;
-    const pending = allBookings.filter((b: any) => b.status === 'pending').length;
-    const checkedIn = allBookings.filter((b: any) => b.status === 'checked_in').length;
-    const checkedOut = allBookings.filter((b: any) => b.status === 'checked_out').length;
-    const onHold = allBookings.filter((b: any) => b.status === 'on_hold').length;
-    const maintenance = allBookings.filter((b: any) => b.status === 'maintenance' || b.is_maintenance).length;
-    const disputed = allBookings.filter((b: any) => b.status === 'disputed' || b.status === 'escalated').length;
-    const noShow = allBookings.filter((b: any) => b.status === 'no_show').length;
-    const cancelled = allBookings.filter((b: any) => b.status === 'cancelled').length;
-    return { all, confirmed, pending, checkedIn, checkedOut, onHold, maintenance, disputed, noShow, cancelled };
-  }, [allBookings]);
+    const all = activeFolios.length;
+    const confirmed = activeFolios.filter((b: any) => b.status === 'confirmed').length;
+    const pending = activeFolios.filter((b: any) => b.status === 'pending').length;
+    const checkedIn = activeFolios.filter((b: any) => b.status === 'checked_in').length;
+    const onHold = activeFolios.filter((b: any) => b.status === 'on_hold').length;
+    const maintenance = activeFolios.filter((b: any) => b.status === 'maintenance' || b.is_maintenance).length;
+    const disputed = activeFolios.filter((b: any) => b.status === 'disputed' || b.status === 'escalated').length;
+    return { all, confirmed, pending, checkedIn, onHold, maintenance, disputed };
+  }, [activeFolios]);
 
   const runReservationAction = (b: any, action: ReservationActionKey) => {
     if (action === 'view') {
@@ -1125,16 +1129,16 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
               title="Click to view all reservations"
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <small style={{ color: themeMuted, textTransform: 'uppercase', fontSize: '.7rem', fontWeight: 800, letterSpacing: '.06em' }}>Total Reservations</small>
+                <small style={{ color: themeMuted, textTransform: 'uppercase', fontSize: '.7rem', fontWeight: 800, letterSpacing: '.06em' }}>Active Reservations</small>
                 {reservationFilter === 'all' && (
                   <span style={{ fontSize: '.68rem', fontWeight: 800, color: '#0EA5E9', background: 'rgba(14,165,233,0.15)', padding: '2px 8px', borderRadius: 9999 }}>
                     Active
                   </span>
                 )}
               </div>
-              <b style={{ display: 'block', fontSize: '1.65rem', color: themeText, marginTop: 4 }}>{allBookings.length} stays</b>
+              <b style={{ display: 'block', fontSize: '1.65rem', color: themeText, marginTop: 4 }}>{activeFolios.length} stays</b>
               <span style={{ fontSize: '.74rem', color: '#0EA5E9', display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
-                <i className="fas fa-layer-group" style={{ fontSize: '.7rem' }} /> All active & past folios
+                <i className="fas fa-layer-group" style={{ fontSize: '.7rem' }} /> Latest requests, checked-in &amp; upcoming
               </span>
             </div>
 
@@ -1225,16 +1229,13 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                   outline: 'none',
                 }}
               >
-                <option value="all">All Folios ({allBookings.length})</option>
-                <option value="confirmed">Upcoming Confirmed ({statusCounts.confirmed})</option>
-                <option value="checked_in">Checked In ({statusCounts.checkedIn})</option>
-                <option value="checked_out">Checked Out ({statusCounts.checkedOut})</option>
+                <option value="all">Active Folios ({activeFolios.length})</option>
                 <option value="pending">Pending Approval ({statusCounts.pending})</option>
+                <option value="checked_in">Checked In ({statusCounts.checkedIn})</option>
+                <option value="confirmed">Upcoming Confirmed ({statusCounts.confirmed})</option>
                 <option value="on_hold">On Hold / In Review ({statusCounts.onHold})</option>
                 <option value="maintenance">Under Maintenance ({statusCounts.maintenance})</option>
                 <option value="disputed">Disputed / Escalated ({statusCounts.disputed})</option>
-                <option value="no_show">No Show ({statusCounts.noShow})</option>
-                <option value="cancelled">Cancelled ({statusCounts.cancelled})</option>
               </select>
               <select
                 className="ledger-filter-control"
@@ -1252,9 +1253,9 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
                   cursor: 'pointer',
                 }}
               >
-                <option value="all">All Types ({allBookings.length})</option>
-                <option value="room">Rooms ({allBookings.filter((b: any) => resolveReservationOfferingType(b) === 'room').length})</option>
-                <option value="cottage">Cottages ({allBookings.filter((b: any) => resolveReservationOfferingType(b) === 'cottage').length})</option>
+                <option value="all">All Types ({activeFolios.length})</option>
+                <option value="room">Rooms ({activeFolios.filter((b: any) => resolveReservationOfferingType(b) === 'room').length})</option>
+                <option value="cottage">Cottages ({activeFolios.filter((b: any) => resolveReservationOfferingType(b) === 'cottage').length})</option>
               </select>
             </div>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>

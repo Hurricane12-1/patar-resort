@@ -9,6 +9,7 @@ import {
   prevYearMonth,
   nextYearMonth,
 } from '../../lib/revenueForecast';
+import { isActiveReservationFolio, sortLatestActiveReservations } from '../../lib/reservationView';
 import { api } from '../../lib/api.ts';
 import '../../styles/analytics-views.css';
 
@@ -72,17 +73,22 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   };
 
   const nonCancelledBookings = (allBookings || []).filter((b: any) => isActiveBooking(b));
-  const filteredBookedList = (allBookings || []).filter((b: any) => {
-    if (bookingStatusFilter !== 'all' && b.status !== bookingStatusFilter) return false;
-    if (bookingSearch.trim()) {
-      const q = bookingSearch.toLowerCase();
-      const name = String(b.guest_name || b.profiles?.full_name || '').toLowerCase();
-      const code = String(b.booking_code || b.id || '').toLowerCase();
-      const room = String(b.rooms?.name || b.room_name || '').toLowerCase();
-      return name.includes(q) || code.includes(q) || room.includes(q);
-    }
-    return true;
-  });
+  const filteredBookedList = useMemo(() => {
+    const activeOnly = sortLatestActiveReservations((allBookings || []).filter(isActiveReservationFolio));
+    return activeOnly
+      .filter((b: any) => {
+        if (bookingStatusFilter !== 'all' && b.status !== bookingStatusFilter) return false;
+        if (bookingSearch.trim()) {
+          const q = bookingSearch.toLowerCase();
+          const name = String(b.guest_name || b.profiles?.full_name || '').toLowerCase();
+          const code = String(b.booking_code || b.id || '').toLowerCase();
+          const room = String(b.rooms?.name || b.room_name || '').toLowerCase();
+          return name.includes(q) || code.includes(q) || room.includes(q);
+        }
+        return true;
+      })
+      .slice(0, 50);
+  }, [allBookings, bookingStatusFilter, bookingSearch]);
 
   const unitSource = activeRoomsList.length > 0 ? activeRoomsList : roomsList;
   const totalUnitsCount = Math.max(1, unitSource.reduce((s: number, r: any) => s + (Number(r.units) || 1), 0));

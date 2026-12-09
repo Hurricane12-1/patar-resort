@@ -10,6 +10,9 @@ export interface ReservationRecord {
   phone?: string | null;
   notes?: string | null;
   status?: string | null;
+  check_in?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
   profiles?: { full_name?: string | null; phone?: string | null } | null;
 }
 
@@ -102,4 +105,52 @@ export function reservationPhone(booking: ReservationRecord): string {
 
 export function reservationNotes(booking: ReservationRecord): string {
   return (booking.notes || '').replace(INTERNAL_NOTE_TAGS, '').replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+const CLOSED_FOLIO_STATUSES: ReadonlySet<string> = new Set([
+  'checked_out',
+  'cancelled',
+  'rejected',
+  'no_show',
+]);
+
+/** True for open/active folios (pending requests, checked-in stays, confirmed bookings) shown in the Reservations list. */
+export function isActiveReservationFolio(booking: Pick<ReservationRecord, 'status'> | null | undefined): boolean {
+  return !CLOSED_FOLIO_STATUSES.has(statusKey(booking?.status));
+}
+
+function manilaTodayDate(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+/** True for upcoming or currently checked-in folios counted in the Reservations sidebar badge. */
+export function isUpcomingReservationFolio(
+  booking: Pick<ReservationRecord, 'status' | 'check_in'> & { check_out?: string | null } | null | undefined,
+  todayIso: string = manilaTodayDate()
+): boolean {
+  if (!booking || !isActiveReservationFolio(booking)) return false;
+  const status = statusKey(booking.status);
+  const checkIn = String(booking.check_in || '').slice(0, 10);
+  const checkOut = String(booking.check_out || checkIn).slice(0, 10);
+  if (!checkIn) return false;
+  if (status === 'checked_in') {
+    return checkOut >= todayIso;
+  }
+  return checkIn >= todayIso;
+}
+
+/** Order active folios so the latest requests, active check-ins, and newest arrivals appear first. */
+export function sortLatestActiveReservations<T extends Pick<ReservationRecord, 'created_at' | 'updated_at' | 'check_in'>>(
+  bookings: readonly T[]
+): T[] {
+  return [...bookings].sort((a, b) => {
+    const keyA = String(a?.created_at || a?.updated_at || a?.check_in || '');
+    const keyB = String(b?.created_at || b?.updated_at || b?.check_in || '');
+    return keyB.localeCompare(keyA);
+  });
 }

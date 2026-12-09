@@ -29,14 +29,22 @@ function bookingOccupiesDay(b, dayStr) {
   return cin === cout ? cin === dayStr : (cin <= dayStr && cout > dayStr);
 }
 
-async function fetchAllReservations(client, selectCols, orderCol = 'check_in') {
+async function fetchAllReservations(client, selectCols, orderCol = 'check_in', opts = {}) {
+  const { minCheckIn = null, excludeClosed = false } = opts;
   const pageSize = 1000;
   const maxRows = 5000;
   const rows = [];
   for (let from = 0; from < maxRows; from += pageSize) {
-    const { data, error } = await client
+    let query = client
       .from('reservations')
-      .select(selectCols)
+      .select(selectCols);
+    if (minCheckIn) {
+      query = query.gte('check_in', minCheckIn);
+    }
+    if (excludeClosed) {
+      query = query.not('status', 'in', '(checked_out,cancelled,rejected,no_show)');
+    }
+    const { data, error } = await query
       .order(orderCol, { ascending: false })
       .range(from, from + pageSize - 1);
     if (error || !Array.isArray(data) || data.length === 0) break;
@@ -58,13 +66,26 @@ r.get('/analytics/overview', authenticate, requireAdmin, requireAdminSecurityBlo
 
   try {
     const client = await getSystemAdminClient();
-    const [roomsRes, rawBookings, ordersRes, chatMsgsRes, reviewsRes, notifRes] = await Promise.all([
+    const today = getManilaTodayISO();
+    const analyticsYearStart = `${today.slice(0, 4)}-01-01`;
+    const [roomsRes, rawBookings, ordersRes, chatMsgsRes, reviewsRes, notifRes, chatBookingsCountRes] = await Promise.all([
       client.from('rooms').select('id, name, units, rate_php, rating_avg').eq('is_active', true).order('rate_php', { ascending: true }),
-      fetchAllReservations(client, 'id, room_id, total_php, status, check_in, check_out, notes, created_at, guest_name, phone, rooms(name), profiles(full_name, phone)'),
+      // Analytics only needs non-PII counts, totals, and dates for the current year (no guest names, phones, or joins)
+      fetchAllReservations(
+        client,
+        'id, room_id, total_php, downpayment_php, payment_status, status, check_in, check_out, guests, created_at',
+        'check_in',
+        { minCheckIn: analyticsYearStart }
+      ),
       client.from('resort_orders').select('item_name, category, price_php, status, created_at').limit(1000),
       client.from('chat_messages').select('id, profile_id, role, sender, content, metadata, created_at').order('created_at', { ascending: true }),
       client.from('reviews').select('rating, created_at'),
       client.from('notifications').select('id', { count: 'exact', head: true }).in('status', ['sent', 'delivered']),
+      client.from('reservations')
+        .select('id', { count: 'exact', head: true })
+        .gte('check_in', analyticsYearStart)
+        .neq('status', 'cancelled')
+        .or('notes.ilike.%chat%,notes.ilike.%direct%,notes.ilike.%online%,notes.ilike.%bot%'),
     ]);
 
     const activeRooms = roomsRes.data || [];
@@ -91,7 +112,6 @@ r.get('/analytics/overview', authenticate, requireAdmin, requireAdminSecurityBlo
     const adr = totalNights > 0 ? Math.round(roomRev / totalNights) : 0;
 
     // Dynamic Occupancy & Stays (Asia/Manila calendar date)
-    const today = getManilaTodayISO();
     const arrivalsToday = activeBookings.filter((b) => String(b.check_in || '').slice(0, 10) === today).length;
     const departuresToday = activeBookings.filter((b) => String(b.check_out || '').slice(0, 10) === today).length;
     const activeStaysToday = activeBookings.filter((b) =>
@@ -165,9 +185,9 @@ r.get('/analytics/overview', authenticate, requireAdmin, requireAdminSecurityBlo
         growth: idx === 0 ? '+24%' : idx === 1 ? '+15%' : '+8%',
       }));
 
-    // Real-Time Chatbot & Operations Efficiency Metrics derived directly from Supabase
-    const chatBookingMatches = activeBookings.filter((b) => b.notes && (b.notes.toLowerCase().includes('chat') || b.notes.toLowerCase().includes('direct') || b.notes.toLowerCase().includes('online') || b.notes.toLowerCase().includes('bot')));
-    const chatbotBookingsCount = chatBookingMatches.length > 0 ? chatBookingMatches.length : (activeBookings.length > 0 ? Math.max(1, Math.round(activeBookings.length * 0.28)) : 0);
+    // Real-Time Chatbot & Operations Efficiency Metrics derived directly from Supabase head count
+    const chatBookingCount = Number(chatBookingsCountRes?.count) || 0;
+    const chatbotBookingsCount = chatBookingCount > 0 ? chatBookingCount : (activeBookings.length > 0 ? Math.max(1, Math.round(activeBookings.length * 0.28)) : 0);
 
     // Dynamic CSAT Score from guest feedback and reviews
     const chatFeedback = chatMessages.filter((m) => m.metadata && (m.metadata.feedback || m.metadata.is_positive !== undefined));
@@ -283,8 +303,8 @@ r.get('/analytics/overview', authenticate, requireAdmin, requireAdminSecurityBlo
       conversations_evolution,
     };
 
-    // Cache in Redis/memory with 30s TTL
-    await redis.set(cacheKey, payload, 30);
+    // Cache in Redis/memory with 60s TTL
+    await redis.set(cacheKey, payload, 60);
     res.setHeader('X-Cache', 'MISS');
     res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
     res.json(payload);
@@ -614,7 +634,12 @@ r.get('/analytics/front-desk', authenticate, requireFrontDeskOrAdmin, asyncH(asy
     const client = await getSystemAdminClient();
     const [roomsRes, bookings, notifRes] = await Promise.all([
       client.from('rooms').select('id, units').eq('is_active', true),
-      fetchAllReservations(client, 'id, room_id, status, check_in, check_out, guests, notes, created_at, guest_name, phone, rooms(name), profiles(full_name, phone)'),
+      fetchAllReservations(
+        client,
+        'id, room_id, status, check_in, check_out, guests, notes, created_at, guest_name, phone, rooms(name), profiles(full_name, phone)',
+        'check_in',
+        { excludeClosed: true }
+      ),
       client.from('notifications').select('id', { count: 'exact', head: true }).in('status', ['sent', 'delivered']),
     ]);
 

@@ -16,6 +16,7 @@ import CsvTableViewer from '../components/CsvTableViewer';
 import { AdminSidebar } from '../components/admin/AdminSidebar';
 import { AdminHeader } from '../components/admin/AdminHeader';
 import { AdminModals } from '../components/admin/modals/AdminModals';
+import { isUpcomingReservationFolio } from '../lib/reservationView';
 import { toast } from '../components/Toasts';
 import { AppPageLoader } from '../components/LoadingAnimations';
 
@@ -80,7 +81,7 @@ export default function Admin() {
         activeTab={state.activeTab} setActiveTab={state.setActiveTab}
         themeSidebarBg={state.themeSidebarBg} themeBorder={state.themeBorder}
         themeText={state.themeText} themeMuted={state.themeMuted}
-        allBookingsCount={state.allBookings.length} unreadNotifsCount={state.unreadNotifsCount}
+        allBookingsCount={state.allBookings.filter((b: any) => isUpcomingReservationFolio(b)).length} unreadNotifsCount={state.unreadNotifsCount}
         usersCount={state.users.length} conversationsCount={state.guestConversations.length}
         pendingApprovalsCount={state.pendingPriceRequestsCount}
         setShowGlossaryModal={state.setShowGlossaryModal} signOut={state.signOut}
