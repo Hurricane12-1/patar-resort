@@ -359,7 +359,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <AreaLineChart
               key={selectedYearMonth}
               data={salesData}
-              height={285}
+              height={220}
+              fillHeight={true}
               isLightMode={isLightMode}
               showYAxis={true}
               loading={loading}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 
 // Multi-Segment Donut Pie Chart (Matching "User Activity" in reference UI)
 export function DonutChart({
@@ -499,6 +499,7 @@ export function DualSplineWaveChart({ height = 230, isLightMode = false, onPoint
 export function AreaLineChart({
   data = [],
   height = 200,
+  fillHeight = false,
   onPointClick,
   showYAxis = true,
   isLightMode = false,
@@ -510,15 +511,38 @@ export function AreaLineChart({
 }: any) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [measured, setMeasured] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
 
   useEffect(() => {
     setHoveredIdx(null);
     setSelectedIdx(null);
   }, [data]);
 
+  useEffect(() => {
+    if (!fillHeight || typeof ResizeObserver === 'undefined') return;
+    const el = containerRef.current;
+    if (!el) return;
+    const syncSize = () => {
+      const nextW = Math.round(el.clientWidth);
+      const nextH = Math.round(el.clientHeight);
+      if (nextW > 40 && nextH > 40) {
+        setMeasured((prev) => (prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH }));
+      }
+    };
+    syncSize();
+    const ro = new ResizeObserver(syncSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fillHeight, loading, data?.length]);
+
   if (loading) {
     return (
-      <div role="status" aria-label="Loading" style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div
+        role="status"
+        aria-label="Loading"
+        style={{ height: fillHeight ? '100%' : height, minHeight: height, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+      >
         <span className="loading-ring" />
       </div>
     );
@@ -526,7 +550,7 @@ export function AreaLineChart({
 
   if (!Array.isArray(data) || data.length === 0) {
     return (
-      <div style={{ height, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 16 }}>
+      <div style={{ height: fillHeight ? '100%' : height, minHeight: height, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 16 }}>
         <div style={{ width: 42, height: 42, borderRadius: '50%', background: 'rgba(14, 165, 233, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
           <i className="fas fa-chart-line" style={{ fontSize: '1.25rem', color: '#0EA5E9' }} />
         </div>
@@ -570,13 +594,14 @@ export function AreaLineChart({
   const min = 0;
   const range = max - min;
 
-  const w = 640;
+  const w = fillHeight && measured.w > 40 ? measured.w : 640;
+  const chartH = fillHeight && measured.h > 40 ? measured.h : height;
   const marginLeft = showYAxis ? 52 : 18;
   const marginRight = 16;
   const marginTop = 10;
   const marginBottom = 24;
-  const plotW = w - marginLeft - marginRight;
-  const plotH = height - marginTop - marginBottom;
+  const plotW = Math.max(10, w - marginLeft - marginRight);
+  const plotH = Math.max(10, chartH - marginTop - marginBottom);
 
   const points = data.map((d: any, i: number) => {
     const val = metricOf(d);
@@ -609,11 +634,23 @@ export function AreaLineChart({
   ];
 
   return (
-    <div style={{ position: 'relative', width: '100%' }}>
+    <div
+      ref={containerRef}
+      style={
+        fillHeight
+          ? { position: 'relative', width: '100%', flex: '1 1 0%', minHeight: height }
+          : { position: 'relative', width: '100%' }
+      }
+    >
       <svg
-        viewBox={`0 0 ${w} ${height}`}
+        viewBox={`0 0 ${w} ${chartH}`}
         width="100%"
-        style={{ display: 'block', overflow: 'visible', cursor: 'crosshair' }}
+        height={fillHeight ? '100%' : undefined}
+        style={
+          fillHeight
+            ? { position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', overflow: 'visible', cursor: 'crosshair' }
+            : { display: 'block', overflow: 'visible', cursor: 'crosshair' }
+        }
         onMouseLeave={() => setHoveredIdx(null)}
       >
         <defs>
@@ -695,7 +732,7 @@ export function AreaLineChart({
               {showXLabel && (
                 <text
                   x={p.x}
-                  y={height - 6}
+                  y={chartH - 6}
                   textAnchor="middle"
                   fontSize="10"
                   fontWeight="600"
