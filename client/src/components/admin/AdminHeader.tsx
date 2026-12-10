@@ -294,8 +294,8 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                   background: isLightMode ? '#FFFFFF' : '#0F172A',
                   color: isLightMode ? '#0F172A' : '#F8FAFC',
                   border: `1px solid ${isLightMode ? '#CBD5E1' : 'rgba(255,255,255,0.18)'}`,
-                  borderRadius: 8,
-                  boxShadow: isLightMode ? '0 12px 28px rgba(0,0,0,0.12)' : '0 16px 36px rgba(0,0,0,0.6)',
+                  borderRadius: 14,
+                  boxShadow: isLightMode ? '0 14px 32px rgba(15,23,42,0.14)' : '0 16px 36px rgba(0,0,0,0.6)',
                   padding: '16px 16px 14px 16px',
                   zIndex: 9999,
                   overflow: 'hidden',
@@ -323,6 +323,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                         display: 'block',
                         marginTop: 4,
                         padding: '4px 10px',
+                        borderRadius: 8,
                         border: `1px solid ${themeBorder}`,
                         background: isLightMode ? '#FFFFFF' : '#0F172A',
                         color: themeText,
@@ -357,35 +358,33 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                   </p>
                 ) : (
                   <div
-                    className="scrollbar-none no-scrollbar"
                     style={{
-                      maxHeight: 320,
+                      maxHeight: 360,
                       overflowY: 'auto',
                       overflowX: 'hidden',
-                      scrollbarWidth: 'none',
-                      msOverflowStyle: 'none',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: 6,
-                      paddingRight: 1,
+                      gap: 8,
+                      paddingRight: 2,
                     }}
                   >
                     {visibleNotifications.slice(0, 6).map((n: any) => (
                       <div
                         key={n.id}
                         style={{
+                          flexShrink: 0,
                           padding: '10px 12px',
-                          borderRadius: 8,
+                          borderRadius: 10,
                           background: !n.is_read
                             ? isLightMode
-                              ? '#F1F5F9'
+                              ? '#F0F9FF'
                               : 'rgba(99,102,241,0.14)'
                             : isLightMode
                             ? '#F8FAFC'
                             : 'rgba(255,255,255,0.03)',
-                          border: isLightMode ? '1px solid #E2E8F0' : '1px solid rgba(255,255,255,0.07)',
+                          border: isLightMode ? '1px solid #E2E8F0' : '1px solid rgba(255,255,255,0.08)',
+                          borderLeft: !n.is_read ? '3px solid #0284C7' : undefined,
                           fontSize: '.78rem',
-                          overflow: 'hidden',
                           boxSizing: 'border-box',
                         }}
                       >
@@ -491,6 +490,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                       alignItems: 'center',
                       gap: 6,
                       padding: '9px 16px',
+                      borderRadius: 10,
                       background: '#006699',
                       color: '#FFFFFF',
                       border: '1px solid #006699',
