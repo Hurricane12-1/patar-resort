@@ -285,10 +285,21 @@ export function TicketViewDialog({
           : []),
       ];
 
+  const handlePrintPdf = () => {
+    document.body.classList.add('rv-printing-ticket');
+    const cleanup = () => {
+      document.body.classList.remove('rv-printing-ticket');
+    };
+    window.addEventListener('afterprint', cleanup, { once: true });
+    window.print();
+    window.setTimeout(cleanup, 1500);
+  };
+
   return createPortal(
     <div className="rv-ticket-layer">
-      <button type="button" tabIndex={-1} aria-hidden="true" onClick={onClose} className="rv-ticket-backdrop" />
+      <button type="button" tabIndex={-1} aria-hidden="true" onClick={onClose} className="rv-ticket-backdrop rv-ticket-no-print" />
       <div
+        id="ticket-printable-area"
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
@@ -297,6 +308,11 @@ export function TicketViewDialog({
         onKeyDown={handleKeyDown}
         className={`rv-ticket-dialog ${isLightMode ? 'is-light' : 'is-dark'}`}
       >
+        <div className="rv-ticket-print-only">
+          <span>ROCK VIEW BEACH RESORT · SUPPORT CASE FORM</span>
+          <span>Printed {formatManilaTimestamp(new Date().toISOString())}</span>
+        </div>
+
         {/* CORPORATE HEADER */}
         <header className="rv-ticket-header">
           <div style={{ minWidth: 0 }}>
@@ -326,11 +342,23 @@ export function TicketViewDialog({
             </p>
           </div>
 
-          <button type="button" onClick={onClose} aria-label="Close" className="rv-ticket-close">
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
+          <div className="rv-ticket-no-print" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={handlePrintPdf}
+              className="rv-ticket-btn rv-ticket-btn-outline"
+              style={{ height: 36, padding: '0 12px', fontSize: '0.78rem' }}
+              title="Save as PDF or print this ticket form"
+            >
+              <i className="fas fa-print" aria-hidden="true" />
+              PRINT PDF
+            </button>
+            <button type="button" onClick={onClose} aria-label="Close" className="rv-ticket-close">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
         </header>
 
         {/* TWO-COLUMN CORPORATE WORKSPACE BODY */}
@@ -639,7 +667,7 @@ export function TicketViewDialog({
                   <button
                     type="button"
                     onClick={() => onViewReceipt(linkedBooking)}
-                    className="rv-ticket-btn rv-ticket-btn-primary"
+                    className="rv-ticket-btn rv-ticket-btn-primary rv-ticket-no-print"
                     style={{ width: '100%' }}
                   >
                     <i className="fas fa-receipt" aria-hidden="true" />
@@ -750,7 +778,7 @@ export function TicketViewDialog({
         )}
 
         {/* CORPORATE ACTION FOOTER */}
-        <footer className="rv-ticket-footer">
+        <footer className="rv-ticket-footer rv-ticket-no-print">
           <div className="rv-ticket-btn-group">
             {ticket.status === 'open' && (
               <button
@@ -794,9 +822,15 @@ export function TicketViewDialog({
             )}
           </div>
 
-          <button type="button" className="rv-ticket-btn rv-ticket-btn-outline" onClick={onClose}>
-            Close
-          </button>
+          <div className="rv-ticket-btn-group">
+            <button type="button" className="rv-ticket-btn rv-ticket-btn-primary" onClick={handlePrintPdf}>
+              <i className="fas fa-print" aria-hidden="true" />
+              PRINT PDF
+            </button>
+            <button type="button" className="rv-ticket-btn rv-ticket-btn-outline" onClick={onClose}>
+              Close
+            </button>
+          </div>
         </footer>
       </div>
     </div>,
