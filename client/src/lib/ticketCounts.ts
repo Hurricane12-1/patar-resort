@@ -40,3 +40,38 @@ export function countOpenTickets(
 ): number {
   return summarizeTicketCounts(tickets).active;
 }
+
+export const TICKET_LEDGER_PAGE_SIZE = 10;
+
+export interface PaginatedSlice<T> {
+  items: T[];
+  page: number;
+  totalPages: number;
+  totalItems: number;
+  startIndex: number;
+  endIndex: number;
+}
+
+/**
+ * Slices a filtered ticket list to at most `pageSize` (default 10) rows for paged table display.
+ */
+export function paginateTickets<T>(
+  items: ReadonlyArray<T>,
+  requestedPage: number,
+  pageSize: number = TICKET_LEDGER_PAGE_SIZE
+): PaginatedSlice<T> {
+  const safeSize = Math.max(1, Math.floor(pageSize));
+  const totalItems = items.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / safeSize));
+  const page = Math.min(totalPages, Math.max(1, Math.floor(requestedPage || 1)));
+  const offset = (page - 1) * safeSize;
+  const sliced = items.slice(offset, offset + safeSize);
+  return {
+    items: sliced,
+    page,
+    totalPages,
+    totalItems,
+    startIndex: totalItems === 0 ? 0 : offset + 1,
+    endIndex: offset + sliced.length,
+  };
+}

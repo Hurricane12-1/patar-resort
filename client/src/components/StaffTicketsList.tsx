@@ -5,7 +5,7 @@ import { chevronSelectStyle } from '../lib/selectChevron';
 import { TicketViewDialog } from './admin/modals/TicketViewDialog';
 import { GuestFolioReceiptModal } from './admin/modals/GuestFolioReceiptModal';
 import { StaffCreateTicketDialog } from './admin/modals/StaffCreateTicketDialog';
-import { countOpenTickets } from '../lib/ticketCounts';
+import { countOpenTickets, paginateTickets, TICKET_LEDGER_PAGE_SIZE } from '../lib/ticketCounts';
 
 interface StaffTicketsListProps {
   isLightMode: boolean;
@@ -117,6 +117,7 @@ export default function StaffTicketsList({
   const [handlerFilter, setHandlerFilter] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('newest');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -173,6 +174,15 @@ export default function StaffTicketsList({
     });
   }, [tickets, statusFilter, categoryFilter, priorityFilter, handlerFilter, sortKey, search]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [statusFilter, categoryFilter, priorityFilter, handlerFilter, sortKey, search]);
+
+  const paged = useMemo(
+    () => paginateTickets(visible, page, TICKET_LEDGER_PAGE_SIZE),
+    [visible, page]
+  );
+
   const selectedTicket = useMemo(
     () => (selectedTicketId ? tickets.find((t) => String(t.id) === String(selectedTicketId)) || null : null),
     [tickets, selectedTicketId]
@@ -209,21 +219,21 @@ export default function StaffTicketsList({
 
   const fieldBg = isLightMode ? '#FFFFFF' : '#1E293B';
   const selectStyle: CSSProperties = {
-    padding: '7px 30px 7px 10px',
+    padding: '6px 26px 6px 9px',
     borderRadius: 8,
     border: `1px solid ${themeBorder}`,
     backgroundColor: fieldBg,
     color: themeText,
-    fontSize: '.8rem',
+    fontSize: '.76rem',
     fontWeight: 600,
     cursor: 'pointer',
-    minWidth: 140,
+    minWidth: 112,
     ...chevronSelectStyle(isLightMode ? '#006699' : '#38BDF8'),
   };
-  const labelStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: '.68rem', fontWeight: 700, color: themeMuted, textTransform: 'uppercase', letterSpacing: '.04em' };
-  const cell: CSSProperties = { padding: '10px 12px', borderBottom: `1px solid ${themeBorder}`, verticalAlign: 'top', fontSize: '.8rem' };
-  const head: CSSProperties = { padding: '10px 12px', textAlign: 'left', color: themeMuted, fontWeight: 700, fontSize: '.7rem', letterSpacing: '.04em', textTransform: 'uppercase', whiteSpace: 'nowrap', borderBottom: `1px solid ${themeBorder}`, background: isLightMode ? '#F1F5F9' : 'rgba(30,41,59,0.9)' };
-  const sub: CSSProperties = { display: 'block', color: themeMuted, marginTop: 2 };
+  const labelStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: '.66rem', fontWeight: 700, color: themeMuted, textTransform: 'uppercase', letterSpacing: '.04em' };
+  const cell: CSSProperties = { padding: '8px 7px', borderBottom: `1px solid ${themeBorder}`, verticalAlign: 'top', fontSize: '.74rem', lineHeight: 1.35 };
+  const head: CSSProperties = { padding: '8px 7px', textAlign: 'left', color: themeMuted, fontWeight: 700, fontSize: '.65rem', letterSpacing: '.04em', textTransform: 'uppercase', whiteSpace: 'normal', borderBottom: `1px solid ${themeBorder}`, background: isLightMode ? '#F1F5F9' : 'rgba(30,41,59,0.9)' };
+  const sub: CSSProperties = { display: 'block', color: themeMuted, marginTop: 2, fontSize: '.7rem' };
 
   return (
     <section aria-labelledby="staff-tickets-title" style={{ marginBottom: 20, border: `1px solid ${themeBorder}`, borderRadius: 14, padding: 16, background: themeBg }}>
@@ -332,23 +342,25 @@ export default function StaffTicketsList({
       </div>
 
       <p style={{ margin: '0 0 8px', fontSize: '.74rem', color: themeMuted }}>
-        Showing {visible.length} of {tickets.length} {tickets.length === 1 ? 'ticket' : 'tickets'}
+        {visible.length === 0
+          ? `Showing 0 of ${tickets.length} ${tickets.length === 1 ? 'ticket' : 'tickets'}`
+          : `Showing ${paged.startIndex}–${paged.endIndex} of ${visible.length} ${visible.length === 1 ? 'ticket' : 'tickets'}${visible.length !== tickets.length ? ` (filtered from ${tickets.length})` : ''} · Page ${paged.page} of ${paged.totalPages}`}
       </p>
 
       <div style={{ overflowX: 'auto', border: `1px solid ${themeBorder}`, borderRadius: 10 }}>
-        <table style={{ width: '100%', minWidth: 1020, borderCollapse: 'collapse', color: themeText }}>
+        <table style={{ width: '100%', tableLayout: 'auto', borderCollapse: 'collapse', color: themeText }}>
           <thead>
             <tr>
-              <th style={head}>Tracking ID</th>
+              <th style={{ ...head, width: 96 }}>Tracking ID</th>
               <th style={head}>Guest</th>
               <th style={head}>Booking</th>
               <th style={head}>Category</th>
               <th style={head}>Ticket</th>
-              <th style={head}>Status</th>
+              <th style={{ ...head, width: 76 }}>Status</th>
               <th style={head}>Handled by</th>
-              <th style={head}>Rating</th>
+              <th style={{ ...head, width: 48 }}>Rating</th>
               <th style={head}>Opened / Updated</th>
-              <th style={head}>Actions</th>
+              <th style={{ ...head, width: 92 }}>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -372,7 +384,7 @@ export default function StaffTicketsList({
                 </td>
               </tr>
             ) : (
-              visible.map((t) => {
+              paged.items.map((t) => {
                 const tone = STATUS_TONE[t.status] || STATUS_TONE.closed;
                 return (
                   <tr
@@ -402,29 +414,29 @@ export default function StaffTicketsList({
                         {t.tracking_id}
                       </button>
                       {t.priority === 'urgent' && (
-                        <span style={{ display: 'block', marginTop: 4, fontSize: '.66rem', fontWeight: 800, color: '#E11D48', fontFamily: 'inherit' }}>URGENT</span>
+                        <span style={{ display: 'block', marginTop: 3, fontSize: '.62rem', fontWeight: 800, color: '#E11D48', fontFamily: 'inherit' }}>URGENT</span>
                       )}
                     </td>
-                    <td style={{ ...cell, minWidth: 160 }}>
+                    <td style={{ ...cell, maxWidth: 145 }}>
                       <b>{t.guest_name || 'Guest'}</b>
                       {t.guest_email && <span style={{ ...sub, wordBreak: 'break-all' }}>{t.guest_email}</span>}
                       {t.guest_phone && <span style={sub}>{t.guest_phone}</span>}
                     </td>
-                    <td style={{ ...cell, minWidth: 130 }}>
+                    <td style={{ ...cell, maxWidth: 112 }}>
                       {t.room_name || t.booking_code ? (
                         <>
                           <b>{t.room_name || 'Booking'}</b>
-                          {t.booking_code && <span style={{ ...sub, fontFamily: 'var(--font-sans)', fontVariantNumeric: 'tabular-nums' }}>{t.booking_code}</span>}
+                          {t.booking_code && <span style={{ ...sub, fontFamily: 'var(--font-sans)', fontVariantNumeric: 'tabular-nums', wordBreak: 'break-word' }}>{t.booking_code}</span>}
                         </>
                       ) : (
                         <span style={{ color: themeMuted }}>No booking</span>
                       )}
                     </td>
-                    <td style={{ ...cell, minWidth: 130 }}>{t.category}</td>
-                    <td style={{ ...cell, minWidth: 220, maxWidth: 320 }}>
+                    <td style={{ ...cell, maxWidth: 105 }}>{t.category}</td>
+                    <td style={{ ...cell, maxWidth: 200 }}>
                       <b>{t.subject}</b>
                       {t.details && (
-                        <span title={t.details} style={{ ...sub, display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                        <span title={t.details} style={{ ...sub, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                           {t.details}
                         </span>
                       )}
@@ -435,27 +447,27 @@ export default function StaffTicketsList({
                       )}
                     </td>
                     <td style={cell}>
-                      <span style={{ display: 'inline-block', padding: '3px 10px', borderRadius: 8, fontSize: '.72rem', fontWeight: 800, background: tone.bg, color: tone.color, whiteSpace: 'nowrap' }}>
+                      <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 7, fontSize: '.68rem', fontWeight: 800, background: tone.bg, color: tone.color, whiteSpace: 'nowrap' }}>
                         {STATUS_LABEL[t.status] || t.status}
                       </span>
                     </td>
-                    <td style={{ ...cell, minWidth: 140, maxWidth: 220 }}>{handlersText(t)}</td>
-                    <td style={{ ...cell, minWidth: 90 }}>
+                    <td style={{ ...cell, maxWidth: 118 }}>{handlersText(t)}</td>
+                    <td style={{ ...cell, whiteSpace: 'nowrap' }}>
                       {t.rating ? `${t.rating}/5` : '—'}
-                      {t.feedback && <span title={t.feedback} style={{ ...sub, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.feedback}</span>}
+                      {t.feedback && <span title={t.feedback} style={{ ...sub, maxWidth: 90, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.feedback}</span>}
                     </td>
-                    <td style={{ ...cell, whiteSpace: 'nowrap', color: themeMuted }}>
+                    <td style={{ ...cell, color: themeMuted, fontSize: '.71rem', maxWidth: 115 }}>
                       {formatWhen(t.created_at)}
-                      {t.updated_at && t.updated_at !== t.created_at && <span style={sub}>Updated {formatWhen(t.updated_at)}</span>}
+                      {t.updated_at && t.updated_at !== t.created_at && <span style={{ ...sub, fontSize: '.68rem' }}>Updated {formatWhen(t.updated_at)}</span>}
                     </td>
-                    <td style={cell} onClick={(e) => e.stopPropagation()}>
+                    <td style={{ ...cell, whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                       {t.status === 'closed' ? (
                         <button
                           type="button"
                           onClick={() => setSelectedTicketId(String(t.id))}
-                          style={{ padding: '6px 12px', borderRadius: 8, border: `1px solid ${themeBorder}`, background: 'transparent', color: themeText, fontSize: '.78rem', fontWeight: 700, cursor: 'pointer' }}
+                          style={{ padding: '5px 9px', borderRadius: 7, border: `1px solid ${themeBorder}`, background: 'transparent', color: themeText, fontSize: '.72rem', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
                         >
-                          View details
+                          View
                         </button>
                       ) : (
                         <select
@@ -475,7 +487,7 @@ export default function StaffTicketsList({
                               runAction(t, action);
                             }
                           }}
-                          style={{ padding: '6px 28px 6px 10px', borderRadius: 8, border: '1px solid #006699', backgroundColor: '#006699', ...chevronSelectStyle('#FFFFFF'), color: '#FFFFFF', fontSize: '.78rem', fontWeight: 700, cursor: 'pointer' }}
+                          style={{ padding: '5px 24px 5px 8px', borderRadius: 7, border: '1px solid #006699', backgroundColor: '#006699', ...chevronSelectStyle('#FFFFFF'), color: '#FFFFFF', fontSize: '.72rem', fontWeight: 700, cursor: 'pointer' }}
                         >
                           <option value="">{busyId === t.id ? 'Saving…' : 'Actions'}</option>
                           <option value="view">View details</option>
@@ -493,6 +505,52 @@ export default function StaffTicketsList({
           </tbody>
         </table>
       </div>
+
+      {visible.length > 0 && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
+          <span style={{ fontSize: '.74rem', color: themeMuted }}>
+            Max {TICKET_LEDGER_PAGE_SIZE} rows per page · Page {paged.page} of {paged.totalPages}
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button
+              type="button"
+              disabled={paged.page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              style={{
+                padding: '5px 11px',
+                borderRadius: 7,
+                border: `1px solid ${themeBorder}`,
+                background: 'transparent',
+                color: themeText,
+                fontSize: '.75rem',
+                fontWeight: 700,
+                cursor: paged.page <= 1 ? 'not-allowed' : 'pointer',
+                opacity: paged.page <= 1 ? 0.45 : 1,
+              }}
+            >
+              Prev
+            </button>
+            <button
+              type="button"
+              disabled={paged.page >= paged.totalPages}
+              onClick={() => setPage((p) => Math.min(paged.totalPages, p + 1))}
+              style={{
+                padding: '5px 11px',
+                borderRadius: 7,
+                border: `1px solid ${paged.page >= paged.totalPages ? themeBorder : '#006699'}`,
+                background: paged.page >= paged.totalPages ? 'transparent' : '#006699',
+                color: paged.page >= paged.totalPages ? themeText : '#FFFFFF',
+                fontSize: '.75rem',
+                fontWeight: 700,
+                cursor: paged.page >= paged.totalPages ? 'not-allowed' : 'pointer',
+                opacity: paged.page >= paged.totalPages ? 0.45 : 1,
+              }}
+            >
+              Next page
+            </button>
+          </div>
+        </div>
+      )}
 
       {selectedTicket && !receiptBooking && (
         <TicketViewDialog
@@ -514,6 +572,7 @@ export default function StaffTicketsList({
         <StaffCreateTicketDialog
           isLightMode={isLightMode}
           onCreated={async (created) => {
+            setPage(1);
             await load();
             if (created?.id) {
               setPendingCloseTicketId(null);
